@@ -73,7 +73,7 @@ The headless profile asks Sunshine to make this panel primary during a session, 
 
 ## Verify the preview
 
-The [checksums](SHA256SUMS) identify specific preview files. Preview 0.1.2 targets Microsoft's .NET Framework 4.8 APIs. The [Windows source](windows) includes the [compatibility check](tests/README.md#windows-compatibility). The Lab source bundle includes its own copy of the pinned module sources and build instructions. File checksums are useful for identifying downloads. They do not replace code signing or guarantee that a build is safe. The Windows preview and Lab Flatpak are both unsigned.
+The [checksums](SHA256SUMS) identify specific preview files. Preview 0.1.2 targets Microsoft's .NET Framework 4.8 APIs. The [matching 0.1.2 source](https://github.com/szaneer/Suncat/tree/3f89346625fc55b9a01a95606e7f07c97bf5d75b) includes the [compatibility check](tests/README.md#windows-compatibility). The Lab source bundle includes its own copy of the pinned module sources and build instructions. File checksums are useful for identifying downloads. They do not replace code signing or guarantee that a build is safe. The Windows preview and Lab Flatpak are both unsigned.
 
 The standalone `Suncat-0.1.2.exe` is identical to `Suncat.exe` inside the ZIP. In PowerShell, open the download folder and run the command for your file. Adjust the filename to match the download.
 
