@@ -2,7 +2,6 @@
 @brief Scripted UI tests using Chromium and synthetic, in-memory Windows host data.
 Run after npm run suncat:build using a Python environment with Playwright.
 """
-import copy
 import json
 import os
 from pathlib import Path
@@ -16,6 +15,8 @@ ROOT = Path(__file__).resolve().parents[2] / 'cmake-build-suncat'
 WEB = ROOT / 'web'
 SHOTS = ROOT / 'screens'
 BASE = 'https://127.0.0.1:48190'
+AUDIT = os.environ.get('SUNCAT_A11Y') == '1'
+violations = []
 DISPLAY = '{01234567-89ab-cdef-0123-456789abcdef}'
 LOGS = """[2026-11-03 19:54:25.041]: Info: Sunshine version: 2026.914.233613
 [2026-11-03 19:54:25.221]: Info: Currently available display devices:
@@ -97,6 +98,17 @@ def shot(page, name):
     page.mouse.move(0, 0)
     page.screenshot(path=SHOTS / (name+'.png'),animations='disabled',full_page=True)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), name
+    assert page.evaluate("Array.from(document.querySelectorAll('dialog[open]')).every(d => d.scrollWidth <= d.clientWidth + 1)"), name
+    if AUDIT and ('overview-' not in name or name == 'overview-375'):
+        findings = page.evaluate("""async () => {
+          const result = await axe.run(document, {runOnly:{type:'tag',
+            values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}})
+          return result.violations.map(v=>[v.id, v.nodes.map(n=>[n.target.join(' '),n.failureSummary])])
+        }""")
+        if findings:
+            violations.append([name, findings])
+            print('Accessibility', name, [f[0] for f in findings])
+    return name
 
 
 def button(page, name):
@@ -108,7 +120,9 @@ def run(browser):
     """@brief Exercise setup, selection, cancellation, library edits and saving host options."""
     fixture = WindowsFixture()
     page = browser.new_page(viewport={'width':1440,'height':960}, reduced_motion='reduce', color_scheme='dark')
-    page.set_default_timeout(4600)
+    page.set_default_timeout(9000)
+    if AUDIT:
+        page.add_init_script(path=ROOT.parent / 'node_modules/axe-core/axe.min.js')
     errors = []
     page.on('pageerror',lambda error:errors.append(str(error)))
     page.route('**/*',fixture.handle)
@@ -136,12 +150,49 @@ def run(browser):
     page.set_viewport_size({'width':1440,'height':960})
     page.get_by_role('button',name=re.compile('4K HDR')).click()
     shot(page,'tv')
-    page.locator('summary').click()
+    page.get_by_text('Preview command',exact=True).click()
     expect(page.locator('.command')).to_contain_text('--resolution 3840x2160 --fps 60')
     with page.expect_download() as result:
         button(page,'Download shortcut').click()
     script = Path(result.value.path()).read_text()
     assert '192.168.1.42:48189' in script and '--hdr' in script
+    page.get_by_role('radio', name='Tailscale', exact=True).check()
+    expect(button(page,'Download shortcut')).to_be_disabled()
+    expect(page.get_by_role('slider')).to_have_value('40')
+    page.get_by_label('PC on Tailscale').fill('192.168.1.42')
+    expect(button(page,'Download shortcut')).to_be_disabled()
+    page.get_by_label('PC on Tailscale').fill('gaming-pc')
+    page.get_by_text('Latency and reports',exact=True).click()
+    page.get_by_label('Test lower display latency').check()
+    page.get_by_label('Save performance report').check()
+    with page.expect_download() as result:
+        button(page,'Download shortcut').click()
+    script = Path(result.value.path()).read_text()
+    assert 'gaming-pc:48189' in script and '192.168.1.42' not in script and '--bitrate 40000' in script
+    assert '--no-vsync --no-frame-pacing' in script and 'mktemp' in script
+    page.get_by_role('radio',name='At home',exact=True).check()
+    expect(page.get_by_label('IP or hostname')).to_have_value('192.168.1.42')
+    expect(page.get_by_role('slider')).to_have_value('65')
+    page.keyboard.press('Escape')
+    page.get_by_role('button',name=re.compile('Handheld')).click()
+    page.get_by_role('radio', name='Tailscale', exact=True).check()
+    page.get_by_label('PC on Tailscale').fill('gaming-pc')
+    expect(page.get_by_role('slider')).to_have_value('10')
+    shot(page,'away')
+    page.set_viewport_size({'width':375,'height':760})
+    shot(page,'away-mobile')
+    page.set_viewport_size({'width':1440,'height':960})
+    page.keyboard.press('Escape')
+    button(page,'Diagnostics').click()
+    button(page,'Read a session report').click()
+    report = page.get_by_label('Session report file')
+    report.set_input_files({'name':'empty.txt','mimeType':'text/plain','buffer':b'This is not a report.'})
+    expect(page.get_by_text('No complete Moonlight',exact=False)).to_be_visible()
+    received = b'Suncat target: 1280x800x60\nIncoming frame rate from network: 59.92 FPS\nDecoding frame rate: 59.90 FPS\nRendering frame rate: 59.76 FPS\nAverage decoding time: 1.28 ms\nAverage network latency: 52 ms (variance: 2 ms)\n'
+    report.set_input_files({'name':'session.txt','mimeType':'text/plain','buffer':received})
+    expect(page.get_by_text('52 ms',exact=True)).to_be_visible()
+    expect(page.get_by_text('59.8',exact=True)).to_be_visible()
+    shot(page,'report')
     page.keyboard.press('Escape')
     button(page,'Pair device').click()
     expect(page.get_by_text('Waiting for a request')).to_be_visible()
@@ -163,6 +214,24 @@ def run(browser):
     button(page,'Unpair Steam Deck').click()
     button(page,'Unpair').click()
     expect(page.get_by_text('No paired devices')).to_be_visible()
+    fixture.data['pin']['pairings']=[dict(name='First',address='192.168.1.26',id='a'*32),
+                                     dict(name='Second',address='192.168.1.27',id='b'*32)]
+    page.goto(BASE+'/pin')
+    choices = page.get_by_label('Request from')
+    expect(page.get_by_label('Moonlight PIN')).to_be_disabled()
+    choices.select_option('a'*32)
+    page.get_by_label('Moonlight PIN').fill('0012')
+    choices.select_option('b'*32)
+    expect(page.get_by_label('Moonlight PIN')).to_have_value('')
+    page.get_by_label('Moonlight PIN').fill('3412')
+    fixture.data['pin']['pairings'].pop()
+    expect(page.get_by_text('That request ended.',exact=False)).to_be_visible()
+    expect(page.get_by_label('Moonlight PIN')).to_be_disabled()
+    expect(page.get_by_label('Moonlight PIN')).to_have_value('')
+    choices.select_option('a'*32)
+    button(page,'Decline').click()
+    expect(page.get_by_role('dialog')).to_have_count(0)
+    assert fixture.requests[-1] == ('pin','DELETE',{'pairing_id':'a'*32})
     button(page,'Library').click()
     button(page,'Add game').click()
     page.get_by_label('Game name').fill('Example racing game')
@@ -191,6 +260,9 @@ def run(browser):
     button(page,'Refresh host').click()
     expect(page.get_by_text('Ready to stream')).to_be_visible()
     assert not errors,errors
+    if AUDIT:
+        (ROOT/'accessibility.json').write_text(json.dumps(violations,indent=2))
+        assert not violations, 'Check accessibility.json'
     print('Passed dashboard interaction tests at 9 viewport widths.')
 
 

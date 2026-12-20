@@ -105,6 +105,24 @@ footer>div { gap:20px }
 .choice input:checked+.mini { outline:3px solid var(--accent);outline-offset:2px }
 .choice input:focus-visible+.mini { outline:3px solid var(--ink); outline-offset:2px }
 .choice:has(input:checked) { color:var(--accent) }
+.path-switch {display:grid;grid-template-columns:1fr 1fr;background:var(--secondary);padding:4px;border-radius:14px}
+.path-switch label {position:relative;margin:0;cursor:pointer}
+.path-switch input {position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0}
+.path-switch span {display:flex;align-items:center;gap:7px;justify-content:center;min-height:36px;border-radius:10px;color:var(--muted);font-size:14px}
+.path-switch svg {width:16px;height:16px}
+.path-switch input:checked+span {background:var(--current);color:var(--ink);box-shadow:0 2px 5px #0002}
+.path-switch input:focus-visible+span {outline:2px solid var(--accent);outline-offset:1px}
+.rate-hint {display:block;margin-top:6px;font-size:13px;color:var(--muted)}
+.dialog-content:has(.path-switch) .split label { margin-top:13px }
+.launch-options, .preview-command { margin:0; border-top:1px solid var(--line) }
+.launch-options summary, .preview-command summary { min-height:40px; line-height:40px; font-weight:500; font-size:14px }
+.launch-options .toggle { margin:0 0 10px; min-height:32px }
+.launch-options .small { margin:3px 0 14px 28px }
+.launch-actions { position:sticky; bottom:-1px; margin:0; padding:14px 0 5px; background:var(--surface); box-shadow:0 16px var(--surface) }
+@media(max-height:820px) {
+  .dialog-content:has(.path-switch) { padding-block:19px 16px }
+  .dialog-content:has(.path-switch)>.small { margin-block:9px }
+}
 
 /* The scene has its own fixed dark foreground to keep text clear over the artwork. */
 :root[data-theme=light] {

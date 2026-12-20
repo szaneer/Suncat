@@ -35,8 +35,8 @@ def send_local(mac):
         sock.sendto(packet, ("255.255.255.255", 9))
 
 
-def load_peers():
-    """@brief Use local Tailscale status without storing or printing the peer list."""
+def tailscale():
+    """@brief Locate the installed CLI without downloading or starting a new network service."""
     exe = shutil.which("tailscale")
     if not exe:
         for path in ["/Applications/Tailscale.app/Contents/MacOS/Tailscale",
@@ -46,18 +46,26 @@ def load_peers():
                 break
     if not exe:
         raise ValueError("Install Tailscale or add its command-line tool to PATH.")
-    result = subprocess.run([exe, "status", "--json"], timeout=8, capture_output=True, check=False)
+    return exe
+
+
+def load_peers():
+    """@brief Use local Tailscale status without storing or printing the peer list."""
+    result = subprocess.run([tailscale(), "status", "--json"], timeout=8, capture_output=True, check=False)
     if result.returncode:
         raise ValueError("Could not read Tailscale status. Check the app is connected.")
     status = json.loads(result.stdout)
-    if status.get("BackendState") != "Running":
+    if not isinstance(status, dict) or status.get("BackendState") != "Running":
         raise ValueError("Connect this device to Tailscale first.")
-    return list((status.get("Peer") or {}).values())
+    peers = status.get("Peer")
+    if not isinstance(peers, dict) or not all(isinstance(p, dict) for p in peers.values()):
+        raise ValueError("No Tailscale peers are available. Check your account and connection.")
+    return list(peers.values())
 
 
 def find_peer(peers, name):
     """@brief Match exactly one peer by Tailscale IP, computer name or MagicDNS."""
-    name = name.casefold().rstrip(".")
+    name = name.strip().casefold().rstrip(".")
     matches = []
     for peer in peers:
         dns = (peer.get("DNSName") or "").casefold().rstrip(".")

@@ -131,18 +131,35 @@ export function displayName(displays, output) {
 
 /** @brief Validate one-line manually entered addresses before using them in a shortcut. */
 export function addressFor(host, port) {
+  if (typeof host !== 'string') return ''
   const name = host.trim()
   if (!name || name.length > 253 || !name.split('.').every(part =>
     /^(?!-)[a-zA-Z0-9-]{1,63}(?<!-)$/.test(part))) return ''
-  if (/^[\d.]+$/.test(name) && (name.split('.').length !== 4 || name.split('.').some(n => Number(n) > 255))) return ''
+  if (/^[\d.]+$/.test(name) && (name.split('.').length !== 4 ||
+      name.split('.').some(n => Number(n) > 255 || String(Number(n)) !== n))) return ''
   if (!/^\d+$/.test(String(port)) || Number(port) < 1 || Number(port) > 65535) return ''
   return name + ':' + port
+}
+
+/** @brief Accept only canonical Tailscale IPv4 addresses or MagicDNS names for an away shortcut. */
+export function tailnetAddress(host) {
+  if (!addressFor(host, 48189)) return false
+  const text = host.trim()
+  if (!/^[0-9.]+$/.test(text)) return !text.includes('.') || /^.+\..+\.ts\.net$/i.test(text)
+  const [a, b] = text.split('.').map(Number)
+  return a === 100 && b >= 64 && b <= 127
+}
+
+/** @brief Conservative starting rates for a remote route. The user's slider remains authoritative. */
+export function awayRate(resolution, fps) {
+  const tiers = { '1280x800': [10, 15], '1920x1080': [15, 20], '2560x1440': [25, 35], '3840x2160': [40, 55] }
+  return tiers[resolution]?.[fps > 60 ? 1 : 0] ?? 10
 }
 
 /** @brief Build the Moonlight Qt launch command from bounded, non-executable profile inputs. */
 export function deckCommand(host, port, options, app) {
   const address = addressFor(host, port)
-  if (!address || !['Desktop', 'Steam Big Picture'].includes(app) ||
+  if (!address || (options.away && !tailnetAddress(host)) || !['Desktop', 'Steam Big Picture'].includes(app) ||
       !['1280x800', '1920x1080', '2560x1440', '3840x2160'].includes(options.resolution) ||
       ![60, 90, 120].includes(options.fps) ||
       !Number.isInteger(options.rate) || options.rate < 5 || options.rate > 150 ||
@@ -152,6 +169,7 @@ export function deckCommand(host, port, options, app) {
     '--resolution', options.resolution, '--fps', options.fps, '--bitrate', options.rate * 1000,
     '--video-codec', options.codec, '--video-decoder hardware', '--game-optimization',
     '--display-mode fullscreen', options.hdr ? '--hdr' : '--no-hdr', '--no-yuv444',
+    ...(options.response ? ['--no-vsync', '--no-frame-pacing'] : []),
     ...(options.overlay ? ['--performance-overlay'] : []),
   ].join(' ')
 }
