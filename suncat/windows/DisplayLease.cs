@@ -26,6 +26,7 @@ namespace Suncat {
         private bool disposed; ///< Ignore pending ticks during shutdown.
         private long previous; ///< Detect a large scheduling gap across system sleep.
         private uint timeout; ///< Driver timeout in seconds.
+        private volatile DisplayTarget target; ///< Current SudoVDA target, replaced on a fresh ADD response.
         internal volatile string Failure; ///< Actionable error surfaced by the window.
 
         /** @brief Query the MULTI_SZ size of the installed, active interface list. */
@@ -95,7 +96,7 @@ namespace Suncat {
                 if (!Supported(Exchange(Version, null, 4)))
                     throw new InvalidOperationException("This version of SudoVDA is incompatible. Choose your existing display.");
                 timeout = BitConverter.ToUInt32(Exchange(Watchdog, null, 8), 0);
-                Exchange(Add, AddRequest(), 12);
+                target = new DisplayTarget(Exchange(Add, AddRequest(), 12));
                 created = true;
                 previous = DateTime.UtcNow.Ticks;
                 heartbeat = new Timer(Tick, null, 250, timeout == 1 ? 250 : 500);
@@ -105,6 +106,9 @@ namespace Suncat {
             }
         }
 
+        /** @brief Inspect the latest target without blocking the watchdog or changing display settings. */
+        internal PanelRoute Inspect() { return target.Inspect(); }
+
         /** @brief Keep the lease alive and reassert the same monitor GUID after a long suspend. */
         private void Tick(object state) {
             lock (gate) {
@@ -113,7 +117,7 @@ namespace Suncat {
                     long now = DateTime.UtcNow.Ticks;
                     Exchange(Ping, null, 0);
                     if (timeout != 0 && now - previous >= TimeSpan.TicksPerSecond * (long)timeout)
-                        Exchange(Add, AddRequest(), 12);
+                        target = new DisplayTarget(Exchange(Add, AddRequest(), 12));
                     previous = now;
                     Failure = null;
                 } catch (Exception ex) {

@@ -1,9 +1,10 @@
-Suncat 0.1.1  |  Windows 11 x64 preview
+Suncat 0.1.2  |  Windows 11 x64 preview
 
-If you saw a TrimEnd error, close the old launcher and open this copy.
-Check that the title reads Suncat 0.1.1. No reset or uninstall is needed.
+If you saw "Suncat Panel was not found" or a TrimEnd error, close the old
+launcher and open this copy. Check for Suncat 0.1.2 in the title bar.
+No reset, driver change or uninstall is needed.
 
-This portable launcher is unsigned. Verify the archive against the SHA-256
+This portable launcher is unsigned. Verify the file against the SHA-256
 published with this build and review the source before running it. Do not
 disable SmartScreen, antivirus or firewall protections. Use a local build if
 your PC blocks this preview.
@@ -12,9 +13,10 @@ Optional. Run Suncat-Check.cmd for a local hardware, wake and host summary.
 It does not change any settings. Check Windows Power Management and firmware
 if the Ethernet device is not armed for wake. Test from another network.
 
-1. Sign in on the gaming PC. End any Apollo stream. Leave your monitor on for
-   the first test. Extract the archive to a folder and open Suncat.exe as a
-   normal user. Existing Apollo settings and pairings stay separate.
+1. Sign in on the gaming PC. Keep your current connection open if it is your
+   only way back in. Leave Headless mode off for the first test. If you have
+   the ZIP, extract it. Open the launcher as a normal user. Existing Apollo
+   settings and pairings stay separate.
 
 2. If you trust your private Ethernet network, turn on Allow home streaming.
    For remote play, choose Network options. You can use one or both VPNs.
@@ -64,12 +66,23 @@ relay. The exit node is unnecessary for peer-to-peer gaming. Once installed,
 select your online Deck under Network options > Tailscale and use Test route.
 It measures only network round trips. Test your actual game too.
 
-Headless mode is optional. Stop Suncat after the first test. If the installed
-SudoVDA driver is available, enable Headless mode and start again. The app
+Headless mode is optional. After the first test, stop Suncat when you have
+another way to reach the PC. On its main Windows desktop, enable Headless
+mode if SudoVDA is available, then start Suncat again. The app
 stays in the tray to keep the virtual display active. Disconnect to restore
 your display. Stop the host to remove Suncat Panel. Suncat never installs a
 display driver. Optional VPN apps manage their own networking components.
 Windows gamepad support needs an existing compatible virtual input driver.
+
+Display checks
+- H01 or H02. Remote Desktop can hide the local display hardware. Keep a
+  way back in and try from the PC's main desktop. No reboot is required.
+- H03. If safe to do so, use Extend instead of Duplicate in Display settings.
+- H04 to H06. Retry headless setup or choose Use current screen, then Start
+  Suncat. Only choose the current desktop if you intend to stream it.
+- H07. A custom headless.conf is unchanged. Stop the host first and back up
+  that file before moving it out of the config folder to regenerate it.
+- Share only the short error code for troubleshooting, never your full log.
 
 Sleep and removal
 - Start Suncat before sleeping. The PC must resume the same signed-in Windows

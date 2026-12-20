@@ -23,7 +23,7 @@ namespace Suncat {
         internal static string LaunchArguments(bool probe, bool headless) {
             const string security = "port=48189 address_family=ipv4 origin_web_ui_allowed=pc upnp=disabled " +
                 "lan_encryption_mode=2 wan_encryption_mode=2 install_steam_audio_drivers=disabled";
-            if (probe) return security + " bind_address=127.0.0.1 system_tray=disabled dd_configuration_option=disabled";
+            if (probe) return security + " bind_address=127.0.0.1 system_tray=disabled dd_configuration_option=disabled min_log_level=info";
             return (headless ? "\"config\\headless.conf\" " : "") + security;
         }
 
@@ -83,31 +83,22 @@ namespace Suncat {
               catch (InvalidOperationException) { return false; }
         }
 
-        /** @brief Read the latest native display probe. Never guess or substitute a physical monitor. */
-        internal static string FindMonitor(string log) {
-            const string marker = "Currently available display devices:";
-            int index = log.LastIndexOf(marker, StringComparison.Ordinal);
-            if (index < 0) return null;
-            string data = log.Substring(index + marker.Length).TrimStart(new char[0]);
-            var next = Regex.Match(data, @"\r?\n\[\d{4}-\d\d-\d\d ");
-            if (next.Success) data = data.Substring(0, next.Index);
-            if (!data.TrimEnd(new char[0]).EndsWith("]", StringComparison.Ordinal)) return null;
-            try {
-                var records = new JavaScriptSerializer().Deserialize<Dictionary<string, object>[]>(data);
-                string result = null;
-                if (records == null) return null;
-                foreach (var record in records) {
-                    if (record == null || !record.ContainsKey("friendly_name") || !record.ContainsKey("device_id")) continue;
-                    string name = record["friendly_name"] as string;
-                    if (name == null || !String.Equals(name.Trim(), Monitor, StringComparison.Ordinal)) continue;
-                    Guid id;
-                    if (result != null || !Guid.TryParseExact(record["device_id"] as string, "B", out id)
-                        || id == Guid.Empty) return null;
-                    result = id.ToString("B");
-                }
-                return result;
-            } catch (ArgumentException) { return null; }
-              catch (InvalidOperationException) { return null; }
+        /** @brief Preserve custom settings. Refresh a changed device ID only in an untouched generated profile. */
+        internal static void SavePanel(Package paths, string id) {
+            string content = Headless(id);
+            Package.CheckPath(paths.Root, paths.HeadlessConfig);
+            if (File.Exists(paths.HeadlessConfig)) {
+                CheckProfile(paths.HeadlessConfig);
+                string previous = File.ReadAllText(paths.HeadlessConfig);
+                var match = Regex.Match(previous, @"(?im)^[ \t]*output_name[ \t]*=[ \t]*(\{[0-9a-f-]{36}\})[ \t]*\r?$");
+                Guid saved;
+                if (!match.Success || !Guid.TryParseExact(match.Groups[1].Value, "B", out saved) || saved == Guid.Empty)
+                    throw new InvalidOperationException("H07 · The custom headless profile has no valid panel ID. Back up headless.conf before resetting it.");
+                if (String.Equals(saved.ToString("B"), id, StringComparison.OrdinalIgnoreCase)) return;
+                if (previous != Headless(saved.ToString("B")))
+                    throw new InvalidOperationException("H07 · The panel ID changed. Your custom headless.conf was preserved. Back it up before resetting it.");
+            }
+            Package.Atomic(paths.HeadlessConfig, Package.Utf8.GetBytes(content));
         }
 
         /** @brief Reject incompatible advanced settings instead of silently broadening network access. */

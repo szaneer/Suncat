@@ -10,7 +10,7 @@ using System.Threading;
 
 namespace Suncat {
     /** @brief Exercise the actual package, filesystem, native packet layouts and config rules. */
-    internal static class Checks {
+    internal static partial class Checks {
         private static int checks; ///< Total successful assertions.
 
         /** @brief Require a condition with a diagnostic. */
@@ -181,16 +181,7 @@ namespace Suncat {
             Require(!DisplayLease.Supported(new byte[] { 0, 3, 1, 0 }), "don't assume an untested driver interface");
             Require(!DisplayLease.Supported(new byte[] { 0, 1, 0, 0 }) && !DisplayLease.Supported(new byte[] { 1, 2, 1, 0 }), "unsupported protocol");
             string id = Guid.NewGuid().ToString("B");
-            const string marker = "Info: Currently available display devices:\r\n";
-            string target = "{\"device_id\":\"" + id + "\",\"friendly_name\":\"Suncat Panel  \",\"info\":null}";
-            string physical = "{\"device_id\":\"" + Guid.NewGuid().ToString("B") + "\",\"friendly_name\":\"Physical Display\"}";
-            string signal = marker + "[\r\n" + physical + "," + target + "\r\n]\r\n[2026-12-19 15:10:20.123]: Info: Sunshine";
-            Require(HostConfig.FindMonitor(signal) == id, "native display report");
-            Require(HostConfig.FindMonitor(marker + " \t[" + target + "] \r\n") == id, "padded display report");
-            Require(HostConfig.FindMonitor(marker + "[" + target + "," + target + "]") == null, "ambiguous display");
-            Require(HostConfig.FindMonitor(signal + marker + "[]") == null, "ignore old display probe");
-            Require(HostConfig.FindMonitor(marker + "[invalid]") == null, "incomplete probe");
-            Require(HostConfig.FindMonitor(marker + "[" + physical + "]") == null, "never silently select another screen");
+            PanelTests();
             Require(HostConfig.Headless(id).Contains("output_name = " + id), "headless display");
             Require(HostConfig.Headless(id).Contains("dd_configuration_option = ensure_primary"), "preserve other displays");
             Require(!HostConfig.Defaults().Contains("ensure_primary"), "physical default");
@@ -221,6 +212,7 @@ namespace Suncat {
                     Require(args.Contains("address_family=ipv4 origin_web_ui_allowed=pc upnp=disabled") &&
                         args.Contains("lan_encryption_mode=2 wan_encryption_mode=2"), "native restart overrides");
                     Require(args.Contains("bind_address=127.0.0.1") == probe, "probe-only binding");
+                    Require(args.Contains("min_log_level=info") == probe, "probe enumeration even if host logging is disabled");
                     Require(args.Contains("headless.conf") == (headless && !probe), "correct display profile");
                 }
             }
@@ -244,6 +236,7 @@ namespace Suncat {
             Require(!welcome.Contains("192.168.1.26") && welcome.Contains("suncat-setup"), "welcome leaks no address");
             HostConfig.CheckProfile(package.DesktopConfig);
             Require(!HostConfig.HasAccount(package.State), "initial setup");
+            PanelProfileTests(package);
             File.WriteAllText(package.State, "{\"username\":\"temporary\"}");
             Require(!HostConfig.HasAccount(package.State), "incomplete account");
             string fake = "{\"username\":\"sample\",\"salt\":\"fixture\",\"password\":\"fixture\",\"root\":{\"named_devices\":[]}}";

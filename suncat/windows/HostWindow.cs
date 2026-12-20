@@ -22,7 +22,7 @@ namespace Suncat {
         private readonly NotifyIcon tray; ///< Only required while holding a virtual display.
         private readonly Label heading, details, status, virtualInfo, networkInfo; ///< Status copy.
         private readonly CheckBox virtualScreen, local; ///< Both settings require a choice.
-        private readonly Button main, access, files, stop; ///< Context-sensitive controls.
+        private readonly Button main, access, files, stop, current; ///< Context-sensitive controls.
         private readonly Bitmap scene, mark; ///< Embedded visuals.
         private readonly PictureBox banner; ///< Top application identity.
         private readonly bool driver; ///< Presence without modifying the driver.
@@ -61,6 +61,7 @@ namespace Suncat {
             main = ActionButton("", 26, 536, 472, 54, Primary, true);
             stop = ActionButton("Stop host", 338, 536, 160, 54, StopClick);
             files = TextButton("Open host files", 165, 590, 194, OpenFiles);
+            current = TextButton("Use current screen", 26, 590, 220, UseCurrentScreen);
             AcceptButton = main;
             virtualScreen.CheckedChanged += delegate { if (ready) RefreshView(); };
             local.CheckedChanged += delegate {
@@ -117,7 +118,9 @@ namespace Suncat {
             virtualScreen.Enabled = !working && !running && driver;
             virtualInfo.Text = running && session.Headless ?
                 "Suncat Panel is active. Close this window to keep it running in the tray." :
-                driver ? "Use the installed SudoVDA virtual display. End any Apollo stream first." :
+                driver && SystemInformation.TerminalServerSession ?
+                    "Remote Desktop can hide the PC’s displays. Keep your connection open." :
+                driver ? "Create a separate SudoVDA display. Keep a way to reconnect before switching." :
                 "Leave your monitor on for the first test. Headless mode needs the SudoVDA driver.";
             local.Enabled = !working && !running;
             networkInfo.Text = networkDirty && running ? "Changes pending. Reopen Network options to apply." :
@@ -129,6 +132,8 @@ namespace Suncat {
             stop.Visible = running;
             stop.Enabled = !working;
             files.Visible = Directory.Exists(paths.Config);
+            current.Visible = false;
+            files.Left = (banner.Width - files.Width) / 2;
             access.Enabled = !working;
             tray.Visible = running && session.Headless;
             status.ForeColor = Muted;
@@ -152,8 +157,23 @@ namespace Suncat {
         private void Alert(string message) {
             status.ForeColor = Warn;
             status.Text = message;
+            if (!working && !running && virtualScreen.Checked && message.StartsWith("H0", StringComparison.Ordinal)) {
+                heading.Text = "Check your display";
+                details.Text = "Headless setup stopped. Retry the virtual display or choose your current screen. Streaming stays off until you start it.";
+                main.Text = "Retry headless setup";
+                files.Left = main.Right - files.Width;
+                current.Visible = true;
+            }
             if (message.Length > 160)
                 MessageBox.Show(this, message, "Suncat", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
+        /** @brief Require another explicit Start before any physical or remote desktop is shared. */
+        private void UseCurrentScreen(object sender, EventArgs args) {
+            if (working || running) return;
+            virtualScreen.Checked = false;
+            status.Text = "Headless mode is off. Start Suncat to stream the current desktop.";
+            main.Focus();
         }
 
         /** @brief Serialize disruptive actions, return to the prior view on error and preserve install state. */

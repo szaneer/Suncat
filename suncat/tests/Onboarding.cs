@@ -72,8 +72,44 @@ namespace Suncat {
             } while (Field<CancellationTokenSource>(window, "work") != null);
         }
 
+        /** @brief Simulate failed panel discovery without touching a driver or starting a host. */
+        private void PanelRecovery() {
+            using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset))
+            using (var host = new HostWindow(signal, this)) {
+                var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+                typeof(HostWindow).GetField("driver", flags).SetValue(host, true);
+                host.Show();
+                Application.DoEvents();
+                var toggle = Field<CheckBox>(host, "virtualScreen");
+                var current = Field<Button>(host, "current");
+                var files = Field<Button>(host, "files");
+                var main = Field<Button>(host, "main");
+                Check(host.Text == "Suncat " + Program.Release && !current.Visible, "normal window before display failure");
+                toggle.Checked = true;
+                files.Visible = true;
+                var alert = typeof(HostWindow).GetMethod("Alert", flags);
+                alert.Invoke(host, new object[] { PanelReport.Unmatched });
+                Application.DoEvents();
+                Check(main.Text == "Retry headless setup" && toggle.Checked, "headless mode remains selected after failure");
+                Check(current.Visible && !files.Bounds.IntersectsWith(current.Bounds), "recovery actions are distinct");
+                Check(Field<Label>(host, "status").Text == PanelReport.Unmatched, "display code without identifiers");
+                host.Refresh();
+                using (var shot = new Bitmap(host.Width, host.Height)) {
+                    using (var graphics = Graphics.FromImage(shot))
+                        graphics.CopyFromScreen(host.Location, Point.Empty, host.Size);
+                    shot.Save("panel-recovery.png", System.Drawing.Imaging.ImageFormat.Png);
+                }
+                current.PerformClick();
+                Application.DoEvents();
+                Check(!toggle.Checked && !current.Visible && main.Enabled, "choose current screen");
+                Check(!Field<bool>(host, "working") && !Field<bool>(host, "running"), "selection does not start streaming");
+                Check(Field<Label>(host, "status").Text.Contains("Headless mode is off"), "confirmation before sharing");
+            }
+        }
+
         /** @brief Exercise every transition before taking any screenshots. */
         private void Exercise() {
+            PanelRecovery();
             using (var page = new AccessWindow(new Access(), false, this)) {
                 page.Show(); Ready(page);
                 var action = Field<Button>(page, "run");

@@ -134,7 +134,7 @@ def compiler_args(tests=False):
         args.append('-resource:resources/' + filename + ',' + filename)
     args.extend('windows/' + p.name for p in sorted(WINDOWS.glob('*.cs')))
     if tests:
-        args.extend(['-main:Suncat.Checks', 'tests/Checks.cs', 'tests/Onboarding.cs'])
+        args.extend(['-main:Suncat.Checks', 'tests/Checks.cs', 'tests/Onboarding.cs', 'tests/PanelTests.cs'])
     return args
 
 

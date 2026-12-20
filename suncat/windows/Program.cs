@@ -22,7 +22,7 @@ using System.Windows.Forms;
 namespace Suncat {
     /** @brief Open one launcher in the current interactive Windows session. */
     internal static class Program {
-        internal const string Release = "0.1.1"; ///< Visible launcher version, independent of the pinned host.
+        internal const string Release = "0.1.2"; ///< Visible launcher version, independent of the pinned host.
 
         /** @brief Let WinForms scale from the interactive user's system DPI. */
         [DllImport("user32.dll")]

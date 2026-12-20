@@ -1,6 +1,6 @@
 # Suncat for Windows
 
-**Upgrading from 0.1.0** — If either setup window reported a missing `TrimEnd` method, close Network options and the old launcher. Open the [verified](#verify-the-preview) replacement and check for **Suncat 0.1.1** in the title bar. Retry **Install and start** or the VPN setup that failed. Keep the existing Suncat folder, Windows security settings and .NET installation.
+**Upgrading to 0.1.2** — If you saw “Suncat Panel was not found” or a missing `TrimEnd` method, close the old launcher. Open the [verified replacement](#verify-the-preview) and check that its title reads **Suncat 0.1.2**. Keep your existing Suncat folder, .NET installation and drivers. If you are controlling the PC remotely, keep that connection open and read the [display notes](#headless-mode) before changing screens.
 
 **Start here with the regular [Moonlight Qt](https://github.com/moonlight-stream/moonlight-qt/releases/tag/v6.2.0) client.** The Windows preview adds a portable launcher, dashboard, Steam Deck shortcuts and optional network rules to a pinned build of [Sunshine](https://github.com/SunshineStream/Sunshine/releases/tag/v2026.914.233613). The audio, video, input and connection protocols are Sunshine's. You can keep Apollo installed.
 
@@ -10,7 +10,7 @@ The recordings show the launcher and dashboard with simulated installs, accounts
 
 ## First stream
 
-1. Sign in to Windows 11 x64 as a normal user. End any current Apollo session. Start with one active screen, an up-to-date GPU driver, a working playback device and an existing virtual gamepad driver if you want to use the Deck controls. Keep a local way to recover before trying the remote setup.
+1. Sign in to Windows 11 x64 as a normal user. Leave **Headless mode** off for your first test. Start with one active screen, an up-to-date GPU driver, a working playback device and an existing virtual gamepad driver if you want to use the Deck controls. Keep a local way to recover before trying the remote setup.
 2. [Verify your download](#verify-the-preview). If you have the ZIP, extract it. If you have just `Suncat.exe`, it works on its own. Open `Suncat.exe` as a normal user. The preview is unsigned. Do not disable Windows protections. [Build it locally](#build-from-source) if needed.
 3. Select **Allow home streaming** on trusted, private Ethernet. For travel, open [**Network options**](windows/Networking.md) to install or open Tailscale or WireGuard. Finish sign-in or tunnel activation in the official app. Refresh and choose **the Deck’s address**. These options are independent. Review the publisher and Windows approval prompts for VPN setup and Suncat firewall rules. Decline broad firewall exceptions.
 4. Choose **Install and start**. The launcher downloads the official 36 MiB portable archive or uses a matching `Sunshine-Windows-AMD64-lite.zip` beside it. It verifies the archive's size and [pinned SHA-256](windows/Package.cs) before extraction.
@@ -44,7 +44,21 @@ Open the [Latency Lab](experiments/README.md) for a phone-based button-to-screen
 
 ## Headless mode
 
-Stop Suncat, finish any Apollo stream and enable **Headless mode** if a compatible SudoVDA virtual display driver is already present. Start Suncat and check that **Suncat Panel** is the capture display. Suncat requests a separate monitor identifier and verifies its name and ID against the host probe. If the driver or monitor cannot be confirmed, use the physical screen. The launcher does not install, modify or uninstall display drivers.
+Use the main Windows desktop on the PC. Windows Remote Desktop (RDP) can create a separate session that hides the PC’s local display hardware. If RDP or Apollo is your only way in, keep that connection open. You can finish the dashboard login with **Headless mode** off. Wait until you have a reliable way back in before switching displays or stopping a stream.
+
+When ready, stop the Suncat host, finish any Apollo stream, then turn on **Headless mode** and choose **Start Suncat**. This requires an existing SudoVDA 0.2 driver. The launcher does not change driver installations. It waits for Windows to register the requested panel. It checks the panel’s hardware identity or its unique active Windows display path against a fresh Sunshine report, even if Windows leaves the panel name blank. It retries one early or incomplete report. A failed match stops headless startup.
+
+**Retry headless setup** keeps the virtual display selected. **Use current screen** only changes the selection. Choose **Start Suncat** separately if you intend to stream that desktop. Never send a complete log, a device identifier or a pairing code for troubleshooting.
+
+| Code | What to check |
+| --- | --- |
+| H01 | Windows restricted display access or only exposed a remote adapter. Try from the unlocked PC’s main desktop. |
+| H02 | Windows has not registered the requested target. Check Display settings and retry. |
+| H03 | The panel shares a source. If safe to do so, choose Extend in Display settings. |
+| H04 | Sunshine did not return a readable display list. Try starting with Headless mode off. |
+| H05 | The list did not identify the requested panel. Try from the main desktop and verify that the panel appears in Display settings during startup. |
+| H06 | Conflicting or duplicate identities prevented selection. Check display changes before retrying. |
+| H07 | A custom headless profile needs attention. Stop the host, back up `headless.conf`, and move it out of the config folder if you want to regenerate it. |
 
 The headless profile asks Sunshine to make this panel primary during a session, match the client mode where supported, then restore display settings after disconnect. Keep the tray process alive for the virtual display lease. Stop the host to release the panel. Driver version, offered modes and Windows HDR support matter. A physical display or an appropriate EDID emulator remains an option if the driver is unavailable. Check streaming without the monitor **while you can still reconnect it**.
 
@@ -59,18 +73,18 @@ The headless profile asks Sunshine to make this panel primary during a session, 
 
 ## Verify the preview
 
-The [checksums](SHA256SUMS) identify specific preview files. Preview 0.1.1 targets Microsoft's .NET Framework 4.8 APIs. The [0.1.1 source tree](https://github.com/szaneer/Suncat/tree/aeb495908f28102b0d79b8015c51a2e10ca877bb) matches the Windows preview and includes the [compatibility check](tests/README.md#windows-compatibility). The Lab source bundle includes its own copy of the pinned module sources and build instructions. File checksums are useful for identifying downloads. They do not replace code signing or guarantee that a build is safe. The Windows preview and Lab Flatpak are both unsigned.
+The [checksums](SHA256SUMS) identify specific preview files. Preview 0.1.2 targets Microsoft's .NET Framework 4.8 APIs. The [Windows source](windows) includes the [compatibility check](tests/README.md#windows-compatibility). The Lab source bundle includes its own copy of the pinned module sources and build instructions. File checksums are useful for identifying downloads. They do not replace code signing or guarantee that a build is safe. The Windows preview and Lab Flatpak are both unsigned.
 
-The standalone `Suncat-0.1.1.exe` is identical to `Suncat.exe` inside the ZIP. In PowerShell, open the download folder and run the command for your file. Adjust the filename to match the download.
+The standalone `Suncat-0.1.2.exe` is identical to `Suncat.exe` inside the ZIP. In PowerShell, open the download folder and run the command for your file. Adjust the filename to match the download.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\Suncat-0.1.1.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath .\Suncat-0.1.2.exe
 ```
 
 For the complete Windows ZIP, use
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\Suncat-Windows-0.1.1.zip
+Get-FileHash -Algorithm SHA256 -LiteralPath .\Suncat-Windows-0.1.2.zip
 ```
 
 Compare every character with the corresponding line in the [repository copy](https://github.com/szaneer/Suncat/blob/suncat/suncat/SHA256SUMS). Letter case is immaterial. On Linux use `sha256sum Suncat-Lab.flatpak`. If a value differs or a security warning blocks the app, stop and check the source.

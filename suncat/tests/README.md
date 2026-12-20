@@ -58,6 +58,21 @@ mono cmake-build-suncat/Suncat.Tests.exe --msi /path/to/tailscale-setup-1.106.6-
 
 These tests do not exercise WinVerifyTrust, prompts, VPN authentication, native adapters, real firewall rules or a real driver. Validate those on Windows with a local recovery path.
 
+### Headless display regression
+
+[PanelTests.cs](PanelTests.cs) runs with the installer suite. It supplies synthetic driver replies, Windows topology records and Sunshine display reports. Cases include two adapters with the same target number, mirrored sources, blank display labels, missing EDID, an inactive virtual panel, stale and partially written reports, conflicting identities, cancellation, one fresh enumeration and custom profile preservation. The form fixture checks that selecting the current screen only changes the selection.
+
+The driver sends its OS adapter LUID and target ID in [VIRTUAL_DISPLAY_ADD_OUT](https://github.com/SudoMaker/SudoVDA/blob/a4b09fa2aa731a964d0cb5d139cb1e6240e4da12/Common/Include/sudovda-ioctl.h). SudoVDA uses the first 32 bits of the requested monitor GUID for the EDID serial. The pinned [Sunshine display library](https://github.com/LizardByte/libdisplaydevice/tree/6e9722f89103320c948dc1199066c9e17a69e88a) exposes parsed EDID in the device report. The launcher takes the matched Sunshine device ID for the capture profile. It never treats the driver's container GUID as Sunshine's ID.
+
+To check the packet offsets and sizes in [DisplayLayout.cpp](DisplayLayout.cpp), compile it against the Windows x64 headers and the SudoVDA header linked above. For example, use an x64 MinGW cross compiler on Linux with the SudoVDA tree at `../SudoVDA`.
+
+```sh
+mkdir -p cmake-build-suncat
+x86_64-w64-mingw32-g++ -std=c++17 -I../SudoVDA/Common/Include -c suncat/tests/DisplayLayout.cpp -o cmake-build-suncat/DisplayLayout.obj
+```
+
+On a Windows 11 test PC with a compatible driver, use the main console and keep a second way back in. Confirm setup with a regular screen, then try headless mode. Check the returned image with a harmless test window on the virtual screen. Verify that no other display is streamed, the original screen is restored on disconnect and the virtual monitor disappears when the host stops. Repeat after sleep. If the Windows session cannot see local displays, report just the error code in [Headless mode](../README.md#headless-mode).
+
 ## Actual Sunshine and Moonlight media test
 
 The [test image](lab/Dockerfile) uses the pinned Debian x86-64 Sunshine release and Moonlight Qt 6.2.0 AppImage. Build with recent Docker and BuildKit. Downloads happen at build time. Use a fresh container with **no network**, port publishing, host mounts, device access or extra privileges. Docker can still copy the compiled dashboard to this container. The client and server communicate only through its own loopback.

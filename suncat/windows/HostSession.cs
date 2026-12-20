@@ -163,46 +163,76 @@ namespace Suncat {
             Process.Start(new ProcessStartInfo(HostConfig.Dashboard + (welcome ? "welcome" : "")) { UseShellExecute = true });
         }
 
-        /** @brief During first run the native setup page listens only on 127.0.0.1.
-         * The launcher never handles a plaintext password or accepts a network-supplied display identifier.
+        /** @brief Only Sunshine and the local browser handle login details. Let the account setup
+         * complete even if the first display enumeration will need a retry.
          */
-        private void Bootstrap(bool virtualScreen, bool account, Action<string> status, CancellationToken token) {
-            status(virtualScreen ? "Finding Suncat Panel in Sunshine…" : "Starting local setup…");
-            using (Process probe = Launch(HostConfig.LaunchArguments(true, false))) {
-                try {
-                    WaitReady(probe, true, token);
-                    if (virtualScreen) {
-                        string id = null;
-                        for (int i = 0; i < 24 && id == null; i++) {
-                            token.ThrowIfCancellationRequested();
-                            try { id = HostConfig.FindMonitor(HostConfig.ReadShared(paths.Log)); }
-                            catch (IOException) { /* Wait for Sunshine's asynchronous log sink. */ }
-                            if (id == null) token.WaitHandle.WaitOne(200);
-                        }
-                        if (id == null)
-                            throw new InvalidOperationException("Suncat Panel was not found. Close other virtual display apps or start with your existing screen.");
-                        if (!File.Exists(paths.HeadlessConfig)) {
-                            Package.Atomic(paths.HeadlessConfig, Package.Utf8.GetBytes(HostConfig.Headless(id)));
-                        } else {
-                            string previous = File.ReadAllText(paths.HeadlessConfig);
-                            if (!System.Text.RegularExpressions.Regex.IsMatch(previous,
-                                @"(?im)^\s*output_name\s*=\s*" + System.Text.RegularExpressions.Regex.Escape(id) + @"\s*$"))
-                                throw new InvalidOperationException("The virtual display ID changed. Back up and move headless.conf to rebuild its settings.");
-                        }
-                    }
-                    if (!account) {
-                        status("Create the dashboard login in your browser. Check that the address is 127.0.0.1:48190.");
-                        if (!Ready(probe, true)) throw new InvalidOperationException("Local setup is no longer available. Start Suncat again.");
-                        Browse(true);
-                        while (!HostConfig.HasAccount(paths.State)) {
-                            token.ThrowIfCancellationRequested();
-                            if (probe.HasExited) throw new InvalidOperationException("Local setup ended before an account was saved.");
-                            token.WaitHandle.WaitOne(500);
-                        }
-                        token.WaitHandle.WaitOne(1000); // Allow the native response and state write to complete.
-                    }
-                } finally { Shutdown(probe, true); }
+        private void CreateAccount(Process probe, Action<string> status, CancellationToken token) {
+            status("Create the dashboard login in your browser. Check that the address is 127.0.0.1:48190.");
+            if (!Ready(probe, true)) throw new InvalidOperationException("Local setup is no longer available. Start Suncat again.");
+            Browse(true);
+            while (!HostConfig.HasAccount(paths.State)) {
+                token.ThrowIfCancellationRequested();
+                if (probe.HasExited) throw new InvalidOperationException("Local setup ended before an account was saved.");
+                token.WaitHandle.WaitOne(500);
             }
+            token.WaitHandle.WaitOne(1000); // Let Sunshine finish the native response and state write.
+        }
+
+        /** @brief Launch one loopback-only probe. A new filename prevents a failed probe from
+         * selecting a display from an old session. No monitor data is sent off this PC.
+         */
+        private PanelReport Probe(bool virtualScreen, bool account, Action<string> status, CancellationToken token) {
+            string args = HostConfig.LaunchArguments(true, false);
+            string file = null;
+            if (virtualScreen) {
+                string name = "suncat-panel-" + Guid.NewGuid().ToString("N") + ".log";
+                file = Package.SafePath(paths.Config, name);
+                Package.CheckPath(paths.Root, file);
+                if (File.Exists(file)) throw new IOException("The new display report is already in use.");
+                args += " log_path=" + name;
+            }
+            token.ThrowIfCancellationRequested();
+            try {
+                using (Process probe = Launch(args)) {
+                    try {
+                        WaitReady(probe, true, token);
+                        if (!account) CreateAccount(probe, status, token);
+                        if (!virtualScreen) return null;
+                        status("Checking which display belongs to Suncat…");
+                        return PanelReport.WaitForReport(() => HostConfig.ReadShared(file),
+                            () => DisplayTarget.ForSession(display.Inspect(), System.Windows.Forms.SystemInformation.TerminalServerSession), token);
+                    } finally { Shutdown(probe, true); }
+                }
+            } finally {
+                if (file != null) {
+                    try {
+                        Package.CheckPath(paths.Root, file);
+                        File.Delete(file);
+                    } catch (IOException) { /* Allow the host's final log flush to finish. */ }
+                      catch (UnauthorizedAccessException) { /* The temporary report stays on the PC. */ }
+                }
+            }
+        }
+
+        /** @brief Use a fresh display list after Windows settles. Do not fall back to a physical display. */
+        private void Bootstrap(bool virtualScreen, bool account, Action<string> status, CancellationToken token) {
+            if (!virtualScreen) {
+                status("Starting local setup…");
+                Probe(false, account, status, token);
+                return;
+            }
+            string id = PanelReport.Resolve(attempt => {
+                status(attempt == 0 ? "Waiting for Windows to register Suncat Panel…" :
+                    "Checking again with a fresh list of displays…");
+                PanelRoute route = DisplayTarget.WaitForArrival(display.Inspect, token);
+                if (route.State == PanelState.Denied && account)
+                    throw new InvalidOperationException(DisplayTarget.AccessHelp());
+                if (display.Failure != null) throw new InvalidOperationException(display.Failure);
+                PanelReport report = Probe(true, account, status, token);
+                account = HostConfig.HasAccount(paths.State);
+                return report;
+            }, token);
+            HostConfig.SavePanel(paths, id);
         }
 
         /** @brief Start a signed-in user's host and separate its display profile from other installations. */
@@ -214,7 +244,6 @@ namespace Suncat {
             if (virtualScreen) {
                 status("Adding a temporary Suncat Panel…");
                 display = new DisplayLease();
-                token.WaitHandle.WaitOne(2200);
             }
             try {
                 if (virtualScreen || !account) {
