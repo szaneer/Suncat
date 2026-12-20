@@ -9,7 +9,7 @@ The recordings show the launcher and dashboard with simulated installs, accounts
 ## First stream
 
 1. Sign in to Windows 11 x64 as a normal user. End any current Apollo session. Start with one active screen, an up-to-date GPU driver, a working playback device and an existing virtual gamepad driver if you want to use the Deck controls. Keep a local way to recover before trying the remote setup.
-2. Verify the downloaded ZIP against its published SHA-256, extract it, then open `Suncat.exe`. The preview is unsigned. Do not disable Windows protections. [Build it locally](#build-from-source) if needed.
+2. [Verify your download](#verify-the-preview). If you have the ZIP, extract it. If you have just `Suncat.exe`, it works on its own. Open `Suncat.exe` as a normal user. The preview is unsigned. Do not disable Windows protections. [Build it locally](#build-from-source) if needed.
 3. Select **Allow home streaming** on trusted, private Ethernet. For travel, open [**Network options**](windows/Networking.md) to install or open Tailscale or WireGuard. Finish sign-in or tunnel activation in the official app. Refresh and choose **the Deck’s address**. These options are independent. Review the publisher and Windows approval prompts for VPN setup and Suncat firewall rules. Decline broad firewall exceptions.
 4. Choose **Install and start**. The launcher downloads the official 36 MiB portable archive or uses a matching `Sunshine-Windows-AMD64-lite.zip` beside it. It verifies the archive's size and [pinned SHA-256](windows/Package.cs) before extraction.
 5. On the PC, use the browser Suncat opens at **https://127.0.0.1:48190/**. Sunshine uses a self-signed certificate. Check the exact address and that you just launched this copy. Choose a unique password. After setup the launcher switches from loopback setup to normal streaming. Sign in locally.
@@ -59,7 +59,13 @@ The headless profile asks Sunshine to make this panel primary during a session, 
 
 The [checksums](SHA256SUMS) identify specific preview files. The Windows ZIP and matching source archive were built from [2d8fd94](https://github.com/szaneer/Suncat/tree/2d8fd940c72f81a0591da269d0deabd8d8b489bb). Later guide and Lab commits are separate from the Windows executable. The Lab source bundle includes its own copy of the pinned module sources and build instructions. File checksums are useful for identifying downloads. They do not replace code signing or guarantee that a build is safe. The Windows preview and Lab Flatpak are both unsigned.
 
-From PowerShell in the download folder run
+The standalone `Suncat.exe` is identical to the launcher inside the ZIP. In PowerShell, open the download folder and run the command for your file.
+
+```powershell
+Get-FileHash -Algorithm SHA256 -LiteralPath .\Suncat.exe
+```
+
+For the complete Windows ZIP, use
 
 ```powershell
 Get-FileHash -Algorithm SHA256 -LiteralPath .\Suncat-Windows.zip
