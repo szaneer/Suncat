@@ -34,7 +34,7 @@ namespace Suncat {
         private string address; ///< Private Ethernet or Wi-Fi address, never collected remotely.
 
         /** @brief Construct the window. No installation or network changes happen here. */
-        internal HostWindow(EventWaitHandle signal, IVpnProvider provider = null) : base(524, 626, "Suncat") {
+        internal HostWindow(EventWaitHandle signal, IVpnProvider provider = null) : base(524, 626, "Suncat " + Program.Release) {
             bringToFront = signal;
             paths = new Package(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Suncat"));
             networks = provider ?? new WindowsVpn(paths);

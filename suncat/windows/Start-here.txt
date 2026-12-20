@@ -1,4 +1,7 @@
-Suncat 0.1  |  Windows 11 x64 preview
+Suncat 0.1.1  |  Windows 11 x64 preview
+
+If you saw a TrimEnd error, close the old launcher and open this copy.
+Check that the title reads Suncat 0.1.1. No reset or uninstall is needed.
 
 This portable launcher is unsigned. Verify the archive against the SHA-256
 published with this build and review the source before running it. Do not

@@ -1,5 +1,7 @@
 # Suncat for Windows
 
+**Upgrading from 0.1.0** — If either setup window reported a missing `TrimEnd` method, close Network options and the old launcher. Open the [verified](#verify-the-preview) replacement and check for **Suncat 0.1.1** in the title bar. Retry **Install and start** or the VPN setup that failed. Keep the existing Suncat folder, Windows security settings and .NET installation.
+
 **Start here with the regular [Moonlight Qt](https://github.com/moonlight-stream/moonlight-qt/releases/tag/v6.2.0) client.** The Windows preview adds a portable launcher, dashboard, Steam Deck shortcuts and optional network rules to a pinned build of [Sunshine](https://github.com/SunshineStream/Sunshine/releases/tag/v2026.914.233613). The audio, video, input and connection protocols are Sunshine's. You can keep Apollo installed.
 
 [Watch the 69-second setup](screens/onboarding.mp4) · [Watch WireGuard setup](screens/wireguard.mp4) · [Network guide](windows/Networking.md) · [Check a download](#verify-the-preview)
@@ -57,18 +59,18 @@ The headless profile asks Sunshine to make this panel primary during a session, 
 
 ## Verify the preview
 
-The [checksums](SHA256SUMS) identify specific preview files. The Windows ZIP and matching source archive were built from [2d8fd94](https://github.com/szaneer/Suncat/tree/2d8fd940c72f81a0591da269d0deabd8d8b489bb). Later guide and Lab commits are separate from the Windows executable. The Lab source bundle includes its own copy of the pinned module sources and build instructions. File checksums are useful for identifying downloads. They do not replace code signing or guarantee that a build is safe. The Windows preview and Lab Flatpak are both unsigned.
+The [checksums](SHA256SUMS) identify specific preview files. Preview 0.1.1 targets Microsoft's .NET Framework 4.8 APIs. The original 0.1.0 source archive at [2d8fd94](https://github.com/szaneer/Suncat/tree/2d8fd940c72f81a0591da269d0deabd8d8b489bb) predates the compatibility fix. Use the updated [launcher sources](windows) for 0.1.1. The Lab source bundle includes its own copy of the pinned module sources and build instructions. File checksums are useful for identifying downloads. They do not replace code signing or guarantee that a build is safe. The Windows preview and Lab Flatpak are both unsigned.
 
-The standalone `Suncat.exe` is identical to the launcher inside the ZIP. In PowerShell, open the download folder and run the command for your file.
+The standalone `Suncat-0.1.1.exe` is identical to `Suncat.exe` inside the ZIP. In PowerShell, open the download folder and run the command for your file. Adjust the filename to match the download.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\Suncat.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath .\Suncat-0.1.1.exe
 ```
 
 For the complete Windows ZIP, use
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\Suncat-Windows.zip
+Get-FileHash -Algorithm SHA256 -LiteralPath .\Suncat-Windows-0.1.1.zip
 ```
 
 Compare every character with the corresponding line in the [repository copy](https://github.com/szaneer/Suncat/blob/suncat/suncat/SHA256SUMS). Letter case is immaterial. On Linux use `sha256sum Suncat-Lab.flatpak`. If a value differs or a security warning blocks the app, stop and check the source.

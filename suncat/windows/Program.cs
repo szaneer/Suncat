@@ -14,13 +14,16 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Suncat")]
 [assembly: AssemblyProduct("Suncat")]
 [assembly: AssemblyDescription("Suncat · Moonlight-compatible Sunshine host")]
-[assembly: AssemblyVersion("0.1.0.0")]
-[assembly: AssemblyFileVersion("0.1.0.0")]
+[assembly: AssemblyVersion(Suncat.Program.Release + ".0")]
+[assembly: AssemblyFileVersion(Suncat.Program.Release + ".0")]
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyCopyright("Suncat contributors · GPL-3.0-only")]
 
 namespace Suncat {
     /** @brief Open one launcher in the current interactive Windows session. */
     internal static class Program {
+        internal const string Release = "0.1.1"; ///< Visible launcher version, independent of the pinned host.
+
         /** @brief Let WinForms scale from the interactive user's system DPI. */
         [DllImport("user32.dll")]
         private static extern bool SetProcessDPIAware();

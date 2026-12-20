@@ -88,10 +88,10 @@ namespace Suncat {
             const string marker = "Currently available display devices:";
             int index = log.LastIndexOf(marker, StringComparison.Ordinal);
             if (index < 0) return null;
-            string data = log.Substring(index + marker.Length).TrimStart();
+            string data = log.Substring(index + marker.Length).TrimStart(new char[0]);
             var next = Regex.Match(data, @"\r?\n\[\d{4}-\d\d-\d\d ");
             if (next.Success) data = data.Substring(0, next.Index);
-            if (!data.TrimEnd().EndsWith("]", StringComparison.Ordinal)) return null;
+            if (!data.TrimEnd(new char[0]).EndsWith("]", StringComparison.Ordinal)) return null;
             try {
                 var records = new JavaScriptSerializer().Deserialize<Dictionary<string, object>[]>(data);
                 string result = null;
@@ -114,7 +114,7 @@ namespace Suncat {
         internal static void CheckProfile(string path) {
             var options = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (string line in File.ReadAllLines(path)) {
-                string[] pair = line.Split('#')[0].Split(new char[] { '=' }, 2);
+                string[] pair = line.Split(new char[] { '#' }, 2)[0].Split(new char[] { '=' }, 2);
                 if (pair.Length < 2) continue;
                 string key = pair[0].Trim();
                 if (options.ContainsKey(key)) throw new InvalidDataException("Duplicate option in " + Path.GetFileName(path));

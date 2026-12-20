@@ -31,6 +31,11 @@ namespace Suncat {
             foreach (string path in new string[] { "../outside", "/tmp/x", "..\\host.exe", "foo/../../bad", "config/.", "http:x", "C:\\test", "a/b /c" })
                 Reject<InvalidDataException>(() => Package.SafePath(root, path), path);
             Require(Package.SafePath(root, "one/two").EndsWith("two"), "valid path");
+            string folder = root + Path.DirectorySeparatorChar;
+            Package.CheckPath(folder, root);
+            Require(Package.SafePath(folder, @"setup-test\Tailscale.msi") ==
+                Path.Combine(root, "setup-test", "Tailscale.msi"), "installer path under a trailing separator");
+            Reject<InvalidDataException>(() => Package.CheckPath(folder, root + "-other"), "similar sibling folder");
             Require(HostConfig.ValidateLan("10.15.1.73"), "10/8");
             Require(HostConfig.ValidateLan("172.31.5.55"), "private subnet");
             Require(!HostConfig.ValidateLan("172.32.1.1"), "public IP");
@@ -104,7 +109,7 @@ namespace Suncat {
                 'i':{'UserID':90000000001,'ShareeNode':true,'TailscaleIPs':['100.67.1.10']},
                 'j':{'UserID':90000000001,'AltSharerUserID':4,'TailscaleIPs':['100.67.1.11']},
                 'k':{'UserID':90000000001,'InNetworkMap':false,'TailscaleIPs':['100.67.1.12']}}}".Replace('\'','"');
-            state.ReadStatus(json);
+            state.ReadStatus(" \r\n\t" + json);
             Require(state.Devices.Count == 2, "filter unrelated, self, tagged, duplicate, invalid and expired devices");
             Require(state.Devices[0].Name == "Test Deck" && state.Devices[0].Ip == "100.67.1.8", "online device first");
             Require(state.Devices[1].Name == "Device" && state.Devices[1].ToString().Contains("Offline"), "safe untrusted name");
@@ -170,7 +175,7 @@ namespace Suncat {
             Require(data.Length == 56 && BitConverter.ToUInt32(data, 0) == 1280 &&
                 BitConverter.ToUInt32(data, 4) == 800 && BitConverter.ToUInt32(data, 8) == 60000, "preferred display timing");
             Require(new Guid(data.Skip(12).Take(16).ToArray()) == DisplayLease.DisplayId, "monitor GUID");
-            Require(Encoding.ASCII.GetString(data, 28, 14).TrimEnd('\0') == HostConfig.Monitor && data[41] == 0 && data[55] == 0,
+            Require(Encoding.ASCII.GetString(data, 28, 14).TrimEnd(new char[] { '\0' }) == HostConfig.Monitor && data[41] == 0 && data[55] == 0,
                 "name and serial boundaries");
             Require(DisplayLease.Supported(new byte[] { 0, 2, 1, 0 }), "current protocol");
             Require(!DisplayLease.Supported(new byte[] { 0, 3, 1, 0 }), "don't assume an untested driver interface");
@@ -181,6 +186,7 @@ namespace Suncat {
             string physical = "{\"device_id\":\"" + Guid.NewGuid().ToString("B") + "\",\"friendly_name\":\"Physical Display\"}";
             string signal = marker + "[\r\n" + physical + "," + target + "\r\n]\r\n[2026-12-19 15:10:20.123]: Info: Sunshine";
             Require(HostConfig.FindMonitor(signal) == id, "native display report");
+            Require(HostConfig.FindMonitor(marker + " \t[" + target + "] \r\n") == id, "padded display report");
             Require(HostConfig.FindMonitor(marker + "[" + target + "," + target + "]") == null, "ambiguous display");
             Require(HostConfig.FindMonitor(signal + marker + "[]") == null, "ignore old display probe");
             Require(HostConfig.FindMonitor(marker + "[invalid]") == null, "incomplete probe");
@@ -243,8 +249,9 @@ namespace Suncat {
             string fake = "{\"username\":\"sample\",\"salt\":\"fixture\",\"password\":\"fixture\",\"root\":{\"named_devices\":[]}}";
             File.WriteAllText(package.State, fake);
             Require(HostConfig.HasAccount(package.State), "native account detected");
-            string config = HostConfig.Defaults() + "max_bitrate = 50000\r\n";
+            string config = HostConfig.Defaults() + "max_bitrate = 50000 # port = 123 # local comment\r\n";
             File.WriteAllText(package.DesktopConfig, config);
+            HostConfig.CheckProfile(package.DesktopConfig);
             package.Prepare(Path.GetDirectoryName(archive), "bad", Console.WriteLine, CancellationToken.None);
             Require(File.ReadAllText(package.DesktopConfig) == config && File.ReadAllText(package.State) == fake, "settings and pairings preserved");
             Require(!File.ReadAllText(Path.Combine(package.Web, "welcome.html")).Contains("suncat-setup"), "setup tag removed");

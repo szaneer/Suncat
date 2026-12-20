@@ -94,7 +94,7 @@ namespace Suncat {
         /** @brief Offer only matching untagged devices. No automatic trust based on name, status or account. */
         internal void ReadStatus(string json) {
             Devices.Clear();
-            if (String.IsNullOrEmpty(json) || json.Length > Limit || !json.TrimStart().StartsWith("{", StringComparison.Ordinal)) return;
+            if (String.IsNullOrEmpty(json) || json.Length > Limit || !json.TrimStart(new char[0]).StartsWith("{", StringComparison.Ordinal)) return;
             var parser = new JavaScriptSerializer { MaxJsonLength = Limit, RecursionLimit = 24 };
             IDictionary<string, object> body;
             try { body = parser.DeserializeObject(json) as IDictionary<string, object>; }

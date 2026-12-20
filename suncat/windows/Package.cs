@@ -73,7 +73,8 @@ namespace Suncat {
 
         /** @brief Check directory components inside our private root. Never extract through a link. */
         internal static void CheckPath(string root, string path) {
-            string baseDir = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
+            // .NET Framework implements TrimEnd(char[]) but not Mono's TrimEnd(char).
+            string baseDir = Path.GetFullPath(root).TrimEnd(new char[] { Path.DirectorySeparatorChar });
             string cursor = Path.GetFullPath(path);
             if (!cursor.StartsWith(baseDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
                 && !cursor.Equals(baseDir, StringComparison.OrdinalIgnoreCase))
@@ -90,7 +91,7 @@ namespace Suncat {
 
         /** @brief Resolve a validated path from an archive entry, accepting only relative components. */
         internal static string SafePath(string root, string name) {
-            string[] parts = name.Replace('\\', '/').Split('/');
+            string[] parts = name.Replace('\\', '/').Split(new char[] { '/' });
             if (name.Length == 0 || Path.IsPathRooted(name) || name.Contains(":"))
                 throw new InvalidDataException("Invalid package filename.");
             string path = Path.GetFullPath(root);
@@ -213,7 +214,7 @@ namespace Suncat {
                     if (!AllowedDownload(url, current))
                         throw new InvalidDataException("The download moved to an unrecognized address. Check for a Suncat update.");
                     http.DefaultRequestHeaders.UserAgent.Clear();
-                    http.DefaultRequestHeaders.UserAgent.ParseAdd("Suncat/0.1");
+                    http.DefaultRequestHeaders.UserAgent.ParseAdd("Suncat/" + Program.Release);
                     using (var result = await http.GetAsync(current, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false)) {
                         if ((int)result.StatusCode >= 300 && (int)result.StatusCode < 400 && result.Headers.Location != null) {
                             current = new Uri(current, result.Headers.Location);
