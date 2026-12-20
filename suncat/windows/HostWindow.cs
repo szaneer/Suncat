@@ -14,6 +14,7 @@ using System.Windows.Forms;
 namespace Suncat {
     /** @brief One local window controls installation, network consent and opening the dashboard. */
     internal sealed class HostWindow : Surface {
+        private readonly IVpnProvider networks; ///< Local provider, queried only when opening network options.
         private readonly Package paths; ///< This user's install.
         private readonly HostSession session; ///< Tracks only Suncat's Sunshine instance.
         private readonly EventWaitHandle bringToFront; ///< Another launch made by the same user.
@@ -33,9 +34,10 @@ namespace Suncat {
         private string address; ///< Private Ethernet or Wi-Fi address, never collected remotely.
 
         /** @brief Construct the window. No installation or network changes happen here. */
-        internal HostWindow(EventWaitHandle signal) : base(524, 626, "Suncat") {
+        internal HostWindow(EventWaitHandle signal, IVpnProvider provider = null) : base(524, 626, "Suncat") {
             bringToFront = signal;
             paths = new Package(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Suncat"));
+            networks = provider ?? new WindowsVpn(paths);
             session = new HostSession(paths);
             selected = Access.Read(paths);
             driver = DisplayLease.Find() != null;
@@ -84,15 +86,6 @@ namespace Suncat {
             RefreshView();
             watch.Start();
             FormClosing += BeforeClose;
-            Shown += delegate {
-                // Keep essential actions accessible on displays with a large text or DPI setting.
-                var available = Screen.FromControl(this).WorkingArea;
-                if (Height > available.Height || Width > available.Width) {
-                    AutoScroll = true;
-                    Size = new Size(Math.Min(Width, available.Width - 12), Math.Min(Height, available.Height - 12));
-                    CenterToScreen();
-                }
-            };
             ResumeLayout();
         }
 
@@ -115,19 +108,20 @@ namespace Suncat {
         private void RefreshView() {
             bool installed = File.Exists(paths.Exe);
             heading.Text = running ? "Your host is running" : installed ? "Start your host" : "Set up this PC";
+            string target = running ? selected.Address(address, VpnStatus.Adapters()) : "";
             details.Text = running ?
-                (address.Length == 0 ? "Use Add PC in Moonlight with this PC’s IP and port 48189." :
-                    "In Moonlight, choose Add PC and enter " + address + ":48189. Enter the PIN in the dashboard.") :
+                (target.Length == 0 ? "Use Add PC in Moonlight with this PC’s IP and port 48189." :
+                    "In Moonlight, choose Add PC and enter " + target + ":48189. Enter the PIN in the dashboard.") :
                 installed ? "Start your personal Sunshine host. Your games, dashboard login and paired devices stay on this PC." :
-                "Suncat adds a portable Sunshine host to this Windows account. It downloads 36 MB and leaves Apollo installed.";
+                "Stream your games with Moonlight. Suncat downloads Sunshine (36 MiB) for this account and leaves Apollo installed.";
             virtualScreen.Enabled = !working && !running && driver;
             virtualInfo.Text = running && session.Headless ?
                 "Suncat Panel is active. Close this window to keep it running in the tray." :
                 driver ? "Use the installed SudoVDA virtual display. End any Apollo stream first." :
-                "SudoVDA not detected. Use an active screen or an existing virtual display.";
+                "Leave your monitor on for the first test. Headless mode needs the SudoVDA driver.";
             local.Enabled = !working && !running;
             networkInfo.Text = networkDirty && running ? "Changes pending. Reopen Network options to apply." :
-                running || selected.Deck.Length > 0 ? selected.Summary :
+                running || selected.Deck.Length > 0 || selected.Wire ? selected.Summary :
                 "Private Ethernet only. Windows asks for approval when adding firewall rules.";
             main.Enabled = !working;
             main.Text = working ? "Working…" : running ? "Open dashboard" : installed ? "Start Suncat" : "Install and start";
@@ -140,7 +134,7 @@ namespace Suncat {
             status.ForeColor = Muted;
             status.Text = running ?
                 (networkDirty ? "Check your network choices before connecting." :
-                 selected.Ethernet || selected.Deck.Length > 0 ? "Only this PC can administer the host." :
+                 selected.Any ? "Only this PC can administer the host." :
                     "If Moonlight can’t connect, choose Network options to allow it.") :
                 networkDirty ? "Windows will ask for permission to apply your network choices." :
                 "The dashboard opens at https://127.0.0.1:48190. Sunshine uses a self-signed certificate.";
@@ -189,9 +183,11 @@ namespace Suncat {
         private void UpdateRules() {
             if (!networkDirty) return;
             Report("Check the Windows prompt for Suncat’s streaming rules…");
-            Firewall.Apply(paths, selected.Ethernet, selected.Deck);
+            Firewall.Apply(paths, selected);
             selected.Write(paths);
             networkDirty = false;
+            address = HostConfig.Lan();
+            paths.InstallWeb(address, false, true);
         }
 
         /** @brief Install or start without overwriting previously saved settings. */
@@ -227,16 +223,16 @@ namespace Suncat {
             await Run(token => { Report("Waiting for Sunshine to exit…"); session.Stop(); });
         }
 
-        /** @brief Use either the private LAN, a specified peer, both or no Suncat rules. */
+        /** @brief Configure home access, one peer per selected VPN, or no Suncat rules. */
         private async void EditAccess(object sender, EventArgs args) {
             bool installed = File.Exists(paths.Exe);
-            using (var choices = new AccessWindow(selected, installed)) {
+            using (var choices = new AccessWindow(selected, installed, networks)) {
                 if (choices.ShowDialog(this) != DialogResult.OK) return;
                 selected = choices.Selected;
                 silent = true;
                 local.Checked = selected.Ethernet;
                 silent = false;
-                networkDirty = installed || selected.Ethernet || selected.Deck.Length > 0;
+                networkDirty = installed || selected.Any;
                 RefreshView();
                 if (installed) await Run(token => UpdateRules());
             }

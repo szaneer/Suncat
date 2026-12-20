@@ -158,12 +158,15 @@ namespace Suncat {
         }
 
         /** @brief Install the offline console in place. Only an authenticated page can expose a LAN hint. */
-        internal void InstallWeb(string address, bool onboarding) {
+        internal void InstallWeb(string address, bool onboarding, bool hintsOnly = false) {
+            var access = Access.Read(this);
+            string hints = access.Deck.Length == 0 && !access.Wire ? "" : access.Meta(VpnStatus.Adapters());
             string local = HostConfig.ValidateLan(address) ? address : "";
             using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream("suncat.zip"))
             using (var zip = new ZipArchive(input, ZipArchiveMode.Read)) {
                 foreach (ZipArchiveEntry item in zip.Entries) {
                     if (item.Name == "") continue;
+                    if (hintsOnly && item.FullName != "index.html" && item.FullName != "pin.html" && item.FullName != "clients.html") continue;
                     bool notice = item.FullName.StartsWith("notices/", StringComparison.Ordinal);
                     string path = SafePath(notice ? Root : Web, item.FullName);
                     CheckPath(Root, path);
@@ -174,6 +177,8 @@ namespace Suncat {
                         if (item.FullName.EndsWith(".html", StringComparison.Ordinal)) {
                             string text = Utf8.GetString(bytes).Replace("</head>", "<meta name=\"suncat-managed\" content=\"1\"></head>");
                             if (item.FullName != "welcome.html") {
+                                if (text.Contains("name=\"suncat-address\""))
+                                    text = text.Replace("</head>", hints + "</head>");
                                 text = text.Replace("name=\"suncat-address\" content=\"\"",
                                     "name=\"suncat-address\" content=\"" + local + "\"");
                             } else if (onboarding) {
@@ -187,20 +192,36 @@ namespace Suncat {
             }
         }
 
-        /** @brief Download from the pinned upstream release over TLS into a bounded buffer. */
-        internal static async Task<MemoryStream> Download(Action<int> report, CancellationToken cancel) {
-            var data = new MemoryStream((int)ArchiveBytes);
-            try {
-                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-                using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel))
-                using (var http = new HttpClient(new HttpClientHandler { MaxAutomaticRedirections = 5 })) {
-                    deadline.CancelAfter(TimeSpan.FromMinutes(5));
+        /** @brief Accept only the reviewed vendor endpoints and GitHub's signed release CDN. */
+        internal static bool AllowedDownload(string source, Uri target) {
+            if (target == null || !target.IsAbsoluteUri || target.Scheme != Uri.UriSchemeHttps ||
+                !target.IsDefaultPort || target.UserInfo.Length != 0) return false;
+            if (source == Source)
+                return target.AbsoluteUri == Source || target.IdnHost == "release-assets.githubusercontent.com";
+            return (source == VpnInstaller.Tailscale.Source || source == VpnInstaller.WireGuard.Source) &&
+                target.AbsoluteUri == source;
+        }
+
+        /** @brief Stream a fixed, product-owned HTTPS download with an exact length and cancellation deadline. */
+        internal static async Task Fetch(string url, long length, Stream data, Action<int> report, CancellationToken cancel) {
+            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+            using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel))
+            using (var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })) {
+                deadline.CancelAfter(TimeSpan.FromMinutes(10));
+                var current = new Uri(url);
+                for (int redirects = 0; redirects <= 5; redirects++) {
+                    if (!AllowedDownload(url, current))
+                        throw new InvalidDataException("The download moved to an unrecognized address. Check for a Suncat update.");
+                    http.DefaultRequestHeaders.UserAgent.Clear();
                     http.DefaultRequestHeaders.UserAgent.ParseAdd("Suncat/0.1");
-                    using (var result = await http.GetAsync(Source, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false)) {
+                    using (var result = await http.GetAsync(current, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false)) {
+                        if ((int)result.StatusCode >= 300 && (int)result.StatusCode < 400 && result.Headers.Location != null) {
+                            current = new Uri(current, result.Headers.Location);
+                            continue;
+                        }
                         result.EnsureSuccessStatusCode();
-                        if (result.RequestMessage.RequestUri.Scheme != "https" ||
-                            (result.Content.Headers.ContentLength ?? ArchiveBytes) != ArchiveBytes)
-                            throw new InvalidDataException("Unexpected Sunshine download. Check the release URL.");
+                        if ((result.Content.Headers.ContentLength ?? length) != length)
+                            throw new InvalidDataException("The download size differs from the verified release.");
                         byte[] buffer = new byte[65536];
                         int last = -1;
                         using (Stream remote = await result.Content.ReadAsStreamAsync().ConfigureAwait(false))
@@ -208,15 +229,26 @@ namespace Suncat {
                             int count;
                             while ((count = await remote.ReadAsync(buffer, 0, buffer.Length, deadline.Token).ConfigureAwait(false)) > 0) {
                                 deadline.Token.ThrowIfCancellationRequested();
-                                if (data.Length + count > ArchiveBytes)
-                                    throw new InvalidDataException("Unexpected Sunshine download size.");
+                                if (data.Length + count > length)
+                                    throw new InvalidDataException("The download exceeds the verified size.");
                                 data.Write(buffer, 0, count);
-                                int percent = (int)(100 * data.Length / ArchiveBytes);
+                                int percent = (int)(100 * data.Length / length);
                                 if (percent != last) report(last = percent);
                             }
                         }
+                        if (data.Length != length) throw new InvalidDataException("The download is incomplete.");
+                        return;
                     }
                 }
+                throw new InvalidDataException("Too many download redirects.");
+            }
+        }
+
+        /** @brief Download the upstream host into a bounded buffer. Check the digest before extraction. */
+        internal static async Task<MemoryStream> Download(Action<int> report, CancellationToken cancel) {
+            var data = new MemoryStream((int)ArchiveBytes);
+            try {
+                await Fetch(Source, ArchiveBytes, data, report, cancel).ConfigureAwait(false);
                 data.Position = 0;
                 return data;
             } catch (OperationCanceledException) {

@@ -150,6 +150,13 @@ export function tailnetAddress(host) {
   return a === 100 && b >= 64 && b <= 127
 }
 
+/** @brief A WireGuard shortcut uses a canonical, private tunnel IPv4, never a public endpoint or key. */
+export function wireAddress(host) {
+  if (!addressFor(host, 48189) || !/^[0-9.]+$/.test(host.trim())) return false
+  const [a, b] = host.trim().split('.').map(Number)
+  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
+}
+
 /** @brief Conservative starting rates for a remote route. The user's slider remains authoritative. */
 export function awayRate(resolution, fps) {
   const tiers = { '1280x800': [10, 15], '1920x1080': [15, 20], '2560x1440': [25, 35], '3840x2160': [40, 55] }
@@ -178,7 +185,10 @@ function launcher(options) {
 /** @brief Build the Moonlight Qt launch command from bounded, non-executable profile inputs. */
 export function deckCommand(host, port, options, app) {
   const address = addressFor(host, port)
-  if (!address || (options.away && !tailnetAddress(host)) || !['Desktop', 'Steam Big Picture'].includes(app) ||
+  const route = options.route ?? (options.away ? 'tail' : 'home')
+  if (!address || !['home', 'tail', 'wire'].includes(route) || (options.away && route === 'home') ||
+      (route === 'tail' && !tailnetAddress(host)) || (route === 'wire' && !wireAddress(host)) ||
+      !['Desktop', 'Steam Big Picture'].includes(app) ||
       !['1280x800', '1920x1080', '2560x1440', '3840x2160'].includes(options.resolution) ||
       ![60, 90, 120].includes(options.fps) ||
       !Number.isInteger(options.rate) || options.rate < 5 || options.rate > 150 ||

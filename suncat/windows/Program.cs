@@ -74,6 +74,15 @@ namespace Suncat {
             Font = Face(14, false);
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             DoubleBuffered = true;
+            Shown += delegate {
+                // Keep all actions accessible on short and high-DPI screens.
+                var available = Screen.FromControl(this).WorkingArea;
+                if (Height > available.Height || Width > available.Width) {
+                    AutoScroll = true;
+                    Size = new Size(Math.Min(Width, available.Width - 12), Math.Min(Height, available.Height - 12));
+                    CenterToScreen();
+                }
+            };
         }
 
         /** @brief Use the user's native UI typeface on Windows. */
@@ -107,6 +116,14 @@ namespace Suncat {
             action.Click += click;
             Controls.Add(action);
             return action;
+        }
+
+        /** @brief Distinguish the active network option by a separate outline and accessible description. */
+        protected static void SelectOption(Button button, bool selected) {
+            button.AccessibleDescription = selected ? "Selected" : "Show " + button.Text + " options";
+            button.ForeColor = selected ? Mint : Muted;
+            ((ActionKey)button).Selected = selected;
+            button.Invalidate();
         }
 
         /** @brief Add a separate keyboard-accessible text action. */
@@ -156,6 +173,7 @@ namespace Suncat {
 
         /** @brief Rounded button retaining native semantics, narration and tab order. */
         private sealed class ActionKey : Button {
+            internal bool Selected { get; set; } ///< Show the active item in a network choice.
             private readonly bool primary; ///< Accent action.
             private bool hovered, pressed; ///< Pointer states.
 
@@ -185,6 +203,8 @@ namespace Suncat {
                     Color fill = Enabled && primary ? Mint : Raised;
                     if (Enabled && hovered) fill = primary ? Color.FromArgb(159, 255, 223) : Color.FromArgb(49, 60, 71);
                     using (var brush = new SolidBrush(fill)) g.FillPath(brush, shape);
+                    if (Selected && Enabled)
+                        using (var selected = new Pen(Mint, 1.4f)) g.DrawPath(selected, shape);
                     if (Focused && ShowFocusCues) {
                         using (var outline = new Pen(Ink, 2)) g.DrawPath(outline, shape);
                     }

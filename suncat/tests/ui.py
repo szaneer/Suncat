@@ -38,6 +38,7 @@ class WindowsFixture:
     def reset(self):
         """@brief Return to a pristine, unpaired fixture."""
         self.managed = False
+        self.hints = {}
         self.data = {
             'configLocale': {'locale':'en'},
             'config': dict(sunshine_name='Gaming PC', port='48189', version='2026.914.233613',
@@ -63,7 +64,12 @@ class WindowsFixture:
             return route.fulfill(path=WEB / path)
         if not path.startswith('api/'):
             page = (WEB / (path + '.html')).read_text()
-            page = page.replace('name="suncat-address" content=""', 'name="suncat-address" content="192.168.1.42"')
+            if path != 'welcome':
+                page = page.replace('name="suncat-address" content=""', 'name="suncat-address" content="192.168.1.42"')
+                for name,value in self.hints.items():
+                    page = page.replace('</head>', f'<meta name="suncat-{name}" content="{value}"></head>')
+            elif self.managed:
+                page = page.replace('</head>', '<meta name="suncat-setup" content="local"></head>')
             if self.managed:
                 page = page.replace('</head>', '<meta name="suncat-managed" content="1"></head>')
             return route.fulfill(content_type='text/html',body=page)
@@ -113,7 +119,7 @@ def shot(page, name):
         }""")
         if findings:
             violations.append([name, findings])
-            print('Accessibility', name, [f[0] for f in findings])
+            print('Accessibility', name, findings)
     return name
 
 
@@ -136,7 +142,13 @@ def run(browser):
     shot(page,'welcome')
     expect(button(page,'Create account')).to_be_disabled()
     page.get_by_label('Password',exact=True).fill('temporary-test-only')
+    page.get_by_label('Confirm password').fill('temporary-')
+    expect(page.get_by_text('Passwords do not match.')).to_have_count(0)
+    page.get_by_label('Confirm password').blur()
+    expect(page.get_by_text('Passwords do not match.')).to_be_visible()
+    expect(button(page,'Create account')).to_be_disabled()
     page.get_by_label('Confirm password').fill('temporary-test-only')
+    expect(page.get_by_text('Passwords do not match.')).to_have_count(0)
     button(page,'Create account').click()
     expect(page.get_by_text('Account created')).to_be_visible()
     assert fixture.requests[-1][0]=='password'
@@ -165,6 +177,7 @@ def run(browser):
     assert '192.168.1.42:48189' in script and '--hdr' in script
     page.get_by_role('radio', name='Tailscale', exact=True).check()
     expect(button(page,'Download shortcut')).to_be_disabled()
+    page.locator('summary',has_text='Stream quality').click()
     expect(page.get_by_role('slider')).to_have_value('40')
     page.get_by_label('PC on Tailscale').fill('192.168.1.42')
     expect(button(page,'Download shortcut')).to_be_disabled()
@@ -176,6 +189,17 @@ def run(browser):
         button(page,'Download shortcut').click()
     script = Path(result.value.path()).read_text()
     assert 'gaming-pc:48189' in script and '192.168.1.42' not in script and '--bitrate 40000' in script
+    page.get_by_role('radio',name='WireGuard',exact=True).check()
+    expect(button(page,'Download shortcut')).to_be_disabled()
+    page.get_by_label('PC on WireGuard').fill('100.92.40.1')
+    expect(button(page,'Download shortcut')).to_be_disabled()
+    page.get_by_label('PC on WireGuard').fill('10.47.0.1')
+    with page.expect_download() as remote:
+        button(page,'Download shortcut').click()
+    tunnel = Path(remote.value.path()).read_text()
+    assert '10.47.0.1:48189' in tunnel and 'gaming-pc' not in tunnel and '--bitrate 40000' in tunnel
+    page.get_by_role('radio',name='Tailscale',exact=True).check()
+    expect(page.get_by_label('PC on Tailscale')).to_have_value('gaming-pc')
     assert '--no-vsync --no-frame-pacing' in script and 'mktemp' in script
     page.get_by_role('radio',name='At home',exact=True).check()
     expect(page.get_by_label('IP or hostname')).to_have_value('192.168.1.42')
@@ -184,7 +208,7 @@ def run(browser):
     page.get_by_role('button',name=re.compile('Handheld')).click()
     page.get_by_role('radio', name='Tailscale', exact=True).check()
     page.get_by_label('PC on Tailscale').fill('gaming-pc')
-    expect(page.get_by_role('slider')).to_have_value('10')
+    expect(page.locator('.quality summary')).to_contain_text('10 Mbps')
     shot(page,'away')
     page.set_viewport_size({'width':375,'height':760})
     shot(page,'away-mobile')
@@ -195,12 +219,13 @@ def run(browser):
     page.get_by_label('Use stream timing').uncheck()
     page.get_by_label('Estimated delay',exact=False).fill('76')
     expect(page.locator('.command')).to_contain_text('SUNCAT_AGE_MS=76')
+    page.locator('summary',has_text='Stream quality').click()
     page.get_by_role('combobox',name='Resolution',exact=True).select_option('1920x1080')
     page.get_by_label('Learned 2× upscaling',exact=True).check()
     with page.expect_download() as result:
         button(page,'Download shortcut').click()
     command = Path(result.value.path()).read_text()
-    assert result.value.suggested_filename.startswith('Suncat-Lab-Away-')
+    assert result.value.suggested_filename.startswith('Suncat-Lab-Tailscale-')
     assert '--env=SUNCAT_UPSCALE=1' in command and 'SUNCAT_PITCH_DPS=0' in command
     assert 'gaming-pc:48189' in command and 'SUNCAT_BUDGET_US' not in command
     shot(page,'launch-lab-mobile')
@@ -294,6 +319,49 @@ def run(browser):
     print('Passed dashboard interaction tests at 9 viewport widths.')
 
 
+def routes(browser):
+    """@brief Local hints are isolated to the authenticated host and correct connection."""
+    fixture = WindowsFixture()
+    fixture.managed = True
+    fixture.hints = {'tail':'100.89.0.3','wire':'10.47.0.1'}
+    page = browser.new_page(viewport={'width':1280,'height':900},color_scheme='dark')
+    if AUDIT:
+        page.add_init_script(path=ROOT.parent / 'node_modules/axe-core/axe.min.js')
+    page.route('**/*',fixture.handle)
+    page.goto(BASE+'/welcome')
+    expect(page.locator('meta[name=suncat-tail]')).to_have_count(0)
+    page.goto(BASE)
+    expect(page.locator('.address')).to_contain_text('192.168.1.42:48189')
+    button(page,'Pair device').click()
+    expect(page.locator('.pair-address')).to_have_count(3)
+    expect(page.get_by_role('dialog').get_by_text('Gaming PC', exact=True)).to_be_visible()
+    shot(page,'addresses')
+    page.set_viewport_size({'width':320,'height':720})
+    shot(page,'addresses-small')
+    page.keyboard.press('Escape')
+    page.set_viewport_size({'width':1360,'height':900})
+    for route,label,ip in [('wire','WireGuard','10.47.0.1'),('tail','Tailscale','100.89.0.3')]:
+        fixture.hints['route'] = route
+        # The real launcher chooses Tailscale first when both networks are allowed.
+        if route == 'wire':
+            fixture.hints['tail'] = ''
+        else:
+            fixture.hints['tail'] = '100.89.0.3'
+        page.reload()
+        expect(page.locator('.address')).to_contain_text(ip+':48189')
+        page.get_by_role('button',name=re.compile('Handheld')).click()
+        expect(page.get_by_role('radio',name=label,exact=True)).to_be_checked()
+        expect(page.get_by_label('PC on '+label)).to_have_value(ip)
+        expect(page.locator('.quality summary')).to_contain_text('10 Mbps')
+        shot(page,route+'-ready')
+        page.set_viewport_size({'width':320,'height':690})
+        shot(page,route+'-small')
+        page.set_viewport_size({'width':1360,'height':900})
+        page.keyboard.press('Escape')
+    page.close()
+    print('Managed dashboard address and network tests passed.')
+
+
 def advanced(browser):
     """@brief Verify disabled network options and the saved config on a portable install."""
     fixture = WindowsFixture()
@@ -332,4 +400,5 @@ if __name__=='__main__':
     with sync_playwright() as playwright:
         with playwright.chromium.launch(executable_path=shutil.which('chromium'),headless=True) as browser:
             advanced(browser)
+            routes(browser)
             run(browser)

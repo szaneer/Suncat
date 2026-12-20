@@ -55,7 +55,113 @@ namespace Suncat {
             Require(clear.Contains("Remove-NetFirewallRule") && !clear.Contains("New-NetFirewallRule"), "remove owned rules");
             Reject<ArgumentException>(() => Firewall.Rules("host", "S-1-5-21;test", false, ""), "unsafe SID");
             Reject<ArgumentException>(() => Firewall.Rules("host\u2019.ps1", sid, false, ""), "smart quote path");
-            File.WriteAllText("fixture-rules.ps1", Firewall.Rules(exe, sid, true, "100.99.1.15"), Package.Utf8);
+            string both = Firewall.Rules(exe, sid, true, "100.99.1.15", "deck-us", "10.47.0.1", "10.47.0.2");
+            Require(both.Contains("-InterfaceAlias 'deck-us' -LocalAddress '10.47.0.1' -RemoteAddress '10.47.0.2'"), "literal wire scope");
+            Require(!both.Contains("48190") && !both.Contains("Forwarding") && both.Contains("Get-NetAdapter"), "no router or admin rules");
+            foreach (string bad in new [] {"", "Tailscale", "CON", "nul.txt", "port.", ".link", "WG;4", "*", "[]", "vpn'", "n\n", new string('a', 33)})
+                Reject<ArgumentException>(() => Firewall.Rules(exe, sid, false, "", bad, "10.4.5.1", "10.4.5.2"), "unsafe interface alias");
+            foreach (string bad in new [] {"", "10.4.5.1", "8.8.8.8", "100.80.0.1", "0.0.0.0/0", "*", "host", "192.168.4.1/24", "10.4.1.2\n"})
+                Reject<ArgumentException>(() => Firewall.Rules(exe, sid, false, "", "vpn", "10.4.5.1", bad), "unsafe wire address");
+            File.WriteAllText("fixture-rules.ps1", both, Package.Utf8);
+        }
+
+        /** @brief Verify package allowlists, local interface discovery and narrow peer suggestions. */
+        private static void PrivateNetworks(string root) {
+            foreach (var vendor in new[] { VpnInstaller.Tailscale, VpnInstaller.WireGuard }) {
+                Require(Package.AllowedDownload(vendor.Source, new Uri(vendor.Source)), "fixed MSI link");
+                Require(!Package.AllowedDownload(vendor.Source, new Uri(vendor.Source + ".new")), "unpinned URL");
+                Require(!Package.AllowedDownload(Package.Source, new Uri(vendor.Source)), "cross-vendor redirect");
+                using (var bad = new MemoryStream(new byte[] {1,2,3})) Require(!vendor.Matches(bad), "short MSI");
+            }
+            foreach (var url in new[] {"http://release-assets.githubusercontent.com/x", "https://github.com/a", "https://release-assets.githubusercontent.com.example.com/x",
+                    "https://example.com@release-assets.githubusercontent.com/zip","https://release-assets.githubusercontent.com:4433/zip","file:///tmp/a"})
+                Require(!Package.AllowedDownload(Package.Source, new Uri(url)), "unexpected redirect");
+            Require(Package.AllowedDownload(Package.Source, new Uri(Package.Source)), "host source");
+            Require(Package.AllowedDownload(Package.Source, new Uri("https://release-assets.githubusercontent.com/x?sig=fixture")), "github release CDN");
+            string example = Path.Combine(root, "path with spaces", "vendor.msi");
+            Require(VpnInstaller.Arguments(example) == "/i \"" + example + "\" /norestart", "interactive installation");
+            foreach (var invalid in new[] {"relative.msi", example + "\" /quiet \"x.msi",example + ".exe",example + "\n.msi"})
+                Reject<ArgumentException>(() => VpnInstaller.Arguments(invalid), "unexpected MSI path");
+            var state = new VpnStatus();
+            state.Adapter("Ethernet","WireGuard","192.168.1.1",true);
+            state.Adapter("vpn","WireGuard Tunnel","8.8.8.8",true);
+            state.Adapter("another","WireGuard Tunnel","10.5.1.1",false);
+            state.Adapter("Tailscale","Tailscale Tunnel","192.168.1.1",true);
+            state.Adapter("bad;alias","WireGuard Tunnel","10.5.1.1",true);
+            Require(state.TailIp == "" && state.Tunnels.Count == 0, "skip invalid and inactive adapters");
+            state.Adapter("Tailscale","Tailscale Tunnel","100.80.1.2",true);
+            state.Adapter("deck-us","WireGuard Tunnel #2","10.47.0.1",true);
+            Require(state.TailIp == "100.80.1.2" && state.Tunnels.Single().Name == "deck-us", "active VPNs");
+            string json = @"{'BackendState':'Running','Self':{'UserID':90000000001,'TailscaleIPs':['100.80.1.2']},'Peer':{
+                'a':{'UserID':90000000001,'HostName':'Test Deck','Online':true,'TailscaleIPs':['::1','100.67.1.8']},
+                'b':{'UserID':90000000001,'HostName':'<bad>','Online':false,'TailscaleIPs':['100.67.1.7']},
+                'c':{'UserID':90000000001,'Tags':['tag:server'],'TailscaleIPs':['100.67.1.6']},
+                'd':{'UserID':7,'HostName':'Other user','TailscaleIPs':['100.67.1.5']},
+                'e':{'UserID':90000000001,'HostName':'Bad IP','TailscaleIPs':['100.67.1.4/8']},
+                'f':{'UserID':90000000001,'TailscaleIPs':['100.80.1.2']},
+                'g':{'UserID':90000000001,'TailscaleIPs':['100.67.1.7']},
+                'h':{'UserID':90000000001,'Expired':true,'TailscaleIPs':['100.67.1.9']},
+                'i':{'UserID':90000000001,'ShareeNode':true,'TailscaleIPs':['100.67.1.10']},
+                'j':{'UserID':90000000001,'AltSharerUserID':4,'TailscaleIPs':['100.67.1.11']},
+                'k':{'UserID':90000000001,'InNetworkMap':false,'TailscaleIPs':['100.67.1.12']}}}".Replace('\'','"');
+            state.ReadStatus(json);
+            Require(state.Devices.Count == 2, "filter unrelated, self, tagged, duplicate, invalid and expired devices");
+            Require(state.Devices[0].Name == "Test Deck" && state.Devices[0].Ip == "100.67.1.8", "online device first");
+            Require(state.Devices[1].Name == "Device" && state.Devices[1].ToString().Contains("Offline"), "safe untrusted name");
+            foreach (string bad in new[] { json.Replace("Running","Stopped"), json.Replace("100.80.1.2","100.80.1.3"),
+                    json.Replace("90000000001","0"), new string('x', VpnStatus.Limit + 1), "{broken", "null", "{}" }) {
+                state.ReadStatus(bad);
+                Require(state.Devices.Count == 0, "skip unrelated, invalid, oversized or offline status");
+            }
+            var package = new Package(root);
+            string path = Path.Combine(root, "network.txt");
+            File.WriteAllText(path, "LAN\r\n100.74.1.2");
+            var access = Access.Read(package);
+            Require(access.Ethernet && !access.Wire && access.Deck == "100.74.1.2", "legacy settings");
+            access.WireTunnel = "deck-us"; access.WireLocal = "10.47.0.1"; access.WirePeer = "10.47.0.2";
+            access.Write(package);
+            access = Access.Read(package);
+            Require(access.Ethernet && access.Deck == "100.74.1.2" && access.Wire && access.WirePeer == "10.47.0.2", "two VPNs with LAN");
+            Require(access.Address("192.168.1.4", state) == "192.168.1.4", "prefer private LAN");
+            access.Ethernet = false;
+            Require(access.Address("192.168.1.4", state) == state.TailIp, "prefer Tailscale when away");
+            var hints = access.Meta(state);
+            Require(hints.Contains("100.80.1.2") && hints.Contains("10.47.0.1") && hints.Contains("suncat-route"), "host hints");
+            Require(!hints.Contains("deck-us") && !hints.Contains(access.Deck) && !hints.Contains(access.WirePeer), "no peer or alias hint");
+            access.Deck = "";
+            Require(access.Address("", state) == "10.47.0.1", "active WireGuard hint");
+            state.Tunnels.Clear();
+            Require(access.Meta(state) == "" && access.Address("", state) == "", "no stale WireGuard address");
+            File.WriteAllText(path, "OFF\n100.67.1.2/24\nbad*\n10.47.0.1\n10.47.0.2");
+            Require(!Access.Read(package).Any, "corrupt file");
+            File.Delete(path);
+        }
+
+        /** @brief Reject incomplete samples and unknown paths. Never include a device or IP in output. */
+        private static void Routes() {
+            const string ip = "100.70.8.1";
+            const string report = "pong from deck (100.70.8.1) via ";
+            const string relay = report + "DERP(xyz) in 160ms\r\n";
+            const string direct = report + "192.0.2.12:44556 in ";
+            const string timeout = "ping \"100.70.8.1\" timed out\n";
+            const string warm = relay + relay + timeout;
+            const string run = direct + "56ms\n" + direct + "50ms\n" + direct + "57ms\n" + direct + "52ms\n" + direct + "51ms\n";
+            Require(RouteCheck.Arguments(ip) == "ping --until-direct=false --c 8 --timeout=2s " + ip, "bounded foreground test");
+            foreach (string invalid in new[] {"10.0.0.1", "name", "1.2.3.4;thing", "--all", "100.70.8.1/10", "", "::1"})
+                Reject<ArgumentException>(() => RouteCheck.Arguments(invalid), "unexpected route target");
+            string result = RouteCheck.Summary(warm + run, ip);
+            Require(result.StartsWith("Direct") && result.Contains("52 ms median") && result.Contains("57 ms peak"), "ignore relay during initial negotiation");
+            Require(!result.Contains(ip) && !result.Contains("192.0.2.") && !result.Contains("deck"), "no addresses or hostnames");
+            Require(RouteCheck.Summary(warm + run.Replace("192.0.2.12:44556","[2001:db8::1]:32001"), ip).StartsWith("Direct"), "direct IPv6 endpoint");
+            Require(RouteCheck.Summary(warm + run.Replace("192.0.2.12:44556","peer-relay(1)"), ip).StartsWith("Peer relay"), "peer relay");
+            Require(RouteCheck.Summary(warm + run.Replace("192.0.2.12:44556","DERP(ord)"), ip).StartsWith("DERP relay"), "DERP");
+            Require(RouteCheck.Summary(warm + run.Replace("192.0.2.12:44556","unknown:70"), ip).StartsWith("Unknown path"), "unknown cannot be direct");
+            Require(RouteCheck.Summary(warm + run.Replace(direct + "56ms\n",relay),ip).StartsWith("Mixed path"), "route changed");
+            Require(RouteCheck.Summary(warm + run.Replace(direct + "56ms\n",timeout),ip).Contains("4/5 replies"), "missed reply");
+            Require(RouteCheck.Summary(warm + run.Replace("57ms","1.105s"), ip).Contains("1105 ms peak"), "fractional seconds");
+            foreach (string broken in new [] {warm + run + relay, warm, run, warm + run.Replace(ip,"100.70.8.2"),
+                warm + run.Replace("56ms","56s"), new string('x',16385), warm+timeout+timeout+timeout+timeout+timeout})
+                Reject<InvalidDataException>(() => RouteCheck.Summary(broken, ip), "no misleading result");
         }
 
         /** @brief Verify the public SudoVDA structures, log parsing and wrong-display protection. */
@@ -170,7 +276,7 @@ namespace Suncat {
             System.Windows.Forms.Application.EnableVisualStyles();
             using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset))
             using (var window = new HostWindow(signal))
-            using (var access = new AccessWindow(new Access(), false)) {
+            using (var access = new AccessWindow(new Access(), false, new WindowsVpn(new Package(Path.GetTempPath())))) {
                 foreach (var form in new System.Windows.Forms.Form[] { window, access }) {
                     form.Show();
                     System.Windows.Forms.Application.DoEvents();
@@ -188,6 +294,19 @@ namespace Suncat {
         /** @brief Run in a new local test directory. No game, application or credentials are needed. */
         [STAThread]
         public static void Main(string[] argv) {
+            if (argv.Length == 3 && argv[0] == "--msi") {
+                using (var tail = File.OpenRead(argv[1]))
+                using (var wire = File.OpenRead(argv[2])) {
+                    Require(VpnInstaller.Tailscale.Matches(tail), "verified Tailscale package");
+                    Require(VpnInstaller.WireGuard.Matches(wire), "verified WireGuard package");
+                    Console.WriteLine("Both optional vendor package hashes match.");
+                }
+                return;
+            }
+            if (argv.Length == 1 && (argv[0] == "--network-form" || argv[0] == "--walkthrough")) {
+                Onboarding.Run(argv[0] == "--walkthrough");
+                return;
+            }
             if (argv.Length == 1 && argv[0] == "--forms") { FormsPreview(); return; }
             if (argv.Length != 1 || !File.Exists(argv[0]) || Path.GetFileName(argv[0]) != Package.Archive)
                 throw new ArgumentException("Supply the original " + Package.Archive);
@@ -195,6 +314,8 @@ namespace Suncat {
             Directory.CreateDirectory(root);
             try {
                 Rules(root);
+                PrivateNetworks(root);
+                Routes();
                 MonitorRules();
                 Install(root, Path.GetFullPath(argv[0]));
                 Console.WriteLine("Passed " + checks + " Suncat installer assertions.");

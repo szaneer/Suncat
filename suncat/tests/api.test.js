@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { api, saveSettings, removeApp } from '../../src_assets/common/assets/web/suncat/api.js'
-import { awayRate, profiles, deckCommand, tailnetAddress } from '../../src_assets/common/assets/web/suncat/model.js'
+import { awayRate, profiles, deckCommand, tailnetAddress, wireAddress } from '../../src_assets/common/assets/web/suncat/model.js'
 
 /** @brief Queue deterministic responses. Reject any network access outside the test fixture. */
 function scenario(t, replies) {
@@ -94,4 +94,20 @@ test('Tailscale shortcut never reuses a home IP or overrides Moonlight remote de
     assert.ok(!command.includes('--packet-size'))
     assert.equal(deckCommand('10.10.10.10',48189,away,'Desktop'),'')
   }
+})
+
+test('WireGuard shortcuts take only a private tunnel address, with no key or endpoint fields', () => {
+  const profile = {...profiles[0], route:'wire', rate:10, codec:'HEVC'}
+  for (const address of ['10.0.1.2','172.16.0.1','172.31.255.1','192.168.42.4']) {
+    assert.equal(wireAddress(address),true)
+    const cmd = deckCommand(address,48189,profile,'Desktop')
+    assert.ok(cmd.includes(address+':48189') && cmd.includes('--bitrate 10000'))
+    assert.ok(!cmd.includes('--packet-size'))
+  }
+  for (const address of ['10.1.1','010.0.1.0','172.32.0.1','192.1.1.1','100.69.1.1','example','10.0.0.1:123',
+    '10.3.1.1/16','10.0.0.1;yes','[Interface]','0.0.0.0','127.0.0.1','::1',null]) {
+    assert.equal(wireAddress(address),false,String(address))
+    assert.equal(deckCommand(address,48189,profile,'Desktop'),'')
+  }
+  assert.equal(deckCommand('10.0.0.1',48189,{...profile,route:'unknown'},'Desktop'),'')
 })

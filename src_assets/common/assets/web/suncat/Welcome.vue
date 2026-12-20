@@ -8,7 +8,8 @@ import mark from './mark.svg'
 
 const standaloneSetup = document.querySelector('meta[name="suncat-setup"]')?.content === 'local'
 const show = ref(false), busy = ref(false), saved = ref(false), message = ref('')
-const account = ref('suncat'), secret = ref(''), repeat = ref('')
+const account = ref('suncat'), secret = ref(''), repeat = ref(''), confirmed = ref(false)
+const mismatch = computed(() => confirmed.value && repeat.value.length > 0 && secret.value !== repeat.value)
 const valid = computed(() => /^[a-zA-Z0-9_.-]{1,64}$/.test(account.value.trim()) &&
   secret.value.length >= 12 && secret.value === repeat.value)
 
@@ -49,8 +50,9 @@ async function create() {
           <label>Password<span class="field-icon"><input v-model="secret" :type="show ? 'text' : 'password'" autocomplete="new-password" required minlength="12" maxlength="256" placeholder="At least 12 characters"/>
             <button type="button" class="icon" :aria-label="show ? 'Hide password' : 'Show password'" @click="show=!show"><EyeOff v-if="show"/><Eye v-else/></button>
           </span></label>
-          <label>Confirm password<input v-model="repeat" type="password" autocomplete="new-password" required maxlength="256" placeholder="Re-enter password"/></label>
-          <p class="error" v-if="repeat && secret !== repeat">Passwords do not match.</p>
+          <label>Confirm password<input v-model="repeat" type="password" autocomplete="new-password" required maxlength="256" placeholder="Re-enter password"
+            @focus="confirmed=false" @blur="confirmed=true" :aria-invalid="mismatch" :aria-describedby="mismatch ? 'confirm-error' : undefined"/></label>
+          <p class="error" v-if="mismatch" id="confirm-error" role="alert">Passwords do not match.</p>
           <p class="error" role="alert" v-if="message">{{ message }}</p>
           <button class="primary block" :disabled="busy || !valid">Create account <LoaderCircle v-if="busy" class="spin"/><ArrowRight v-else/></button>
           <p class="small inline"><LockKeyhole/> Your login stays on this PC.</p>

@@ -13,7 +13,7 @@ import {
 } from '@lucide/vue'
 import { appearance, choose } from './appearance.js'
 import { api, removeApp, saveSettings } from './api.js'
-import { readHost, encoderName, profiles, displayName, steamApp, addressFor, enabled } from './model.js'
+import { readHost, encoderName, profiles, displayName, steamApp, addressFor, tailnetAddress, wireAddress, enabled } from './model.js'
 import Scene from './Scene.vue'
 import Performance from './Performance.vue'
 import Settings from './Settings.vue'
@@ -40,7 +40,19 @@ const port = computed(() => config.value.port || '47989')
 // Added to authenticated HTML (never to public assets) by the optional Windows launcher.
 const lan = document.querySelector('meta[name="suncat-address"]')?.content || ''
 const address = computed(() => lan || (config.value.bind_address && config.value.bind_address !== '0.0.0.0' ? config.value.bind_address : ''))
-const endpoint = computed(() => addressFor(address.value, port.value))
+const hint = name => document.querySelector('meta[name="suncat-' + name + '"]')?.content ?? ''
+const routes = {
+  tail: tailnetAddress(hint('tail')) ? hint('tail') : '',
+  wire: wireAddress(hint('wire')) ? hint('wire') : '',
+  first: 'home',
+}
+if (['tail','wire'].includes(hint('route')) && routes[hint('route')]) routes.first = hint('route')
+const endpoints = computed(() => [
+  {name:'At home', value:routes.first === 'home' ? addressFor(address.value, port.value) : ''},
+  {name:'Tailscale', value:addressFor(routes.tail, port.value)},
+  {name:'WireGuard', value:addressFor(routes.wire, port.value)},
+].filter(item => item.value))
+const endpoint = computed(() => endpoints.value[0]?.value ?? '')
 const display = computed(() => displayName(host.value.displays, config.value.output_name))
 const active = computed(() => host.value.sessions > 0 && !offline.value)
 const failed = computed(() => host.value.fatal && !active.value)
@@ -425,8 +437,8 @@ onBeforeUnmount(() => {
     </div>
   </footer>
 
-  <Pairing v-if="dialog==='pair' && !loading" :requests="requests" :name="hostName" :address="endpoint" :offline="offline" @close="close" @complete="paired" @refresh="refresh()"/>
-  <Target v-if="dialog==='target'" :profile="target" :address="address" :port="port" :apps="apps" :codecs="host.codecs" @close="close"/>
+  <Pairing v-if="dialog==='pair' && !loading" :requests="requests" :name="hostName" :endpoints="endpoints" :offline="offline" @close="close" @complete="paired" @refresh="refresh()"/>
+  <Target v-if="dialog==='target'" :profile="target" :address="address" :routes="routes" :port="port" :apps="apps" :codecs="host.codecs" @close="close"/>
   <Modal v-if="dialog==='confirm'" :title="pending.title" :busy="busy" @close="close">
     <strong v-if="pending.value" class="break">{{pending.value.name}}</strong><p>{{ pending.description }}</p>
     <p v-if="error" role="alert" class="error">{{error}}</p>

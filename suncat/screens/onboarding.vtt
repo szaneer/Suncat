@@ -1,0 +1,43 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.080
+First launch. For a first test, leave a screen on and allow private Ethernet.
+
+00:00:04.080 --> 00:00:07.150
+Play away. Open Network options. Install Tailscale here if it’s missing.
+
+00:00:07.150 --> 00:00:12.200
+Tailscale. Sign in on both devices, then return here and choose Refresh.
+
+00:00:12.200 --> 00:00:18.900
+Device access. Allow one device. Choose your Deck and confirm its address.
+
+00:00:18.900 --> 00:00:23.810
+Start Suncat. Save your choices, start the host and review the Windows prompts.
+
+00:00:23.810 --> 00:00:31.900
+Local account. Create a unique login for the dashboard on your PC.
+
+00:00:31.900 --> 00:00:35.800
+Sign in. Check the local address, 127.0.0.1:48190, before signing in.
+
+00:00:35.800 --> 00:00:39.900
+Dashboard. Choose Pair device. Open Moonlight on the Deck.
+
+00:00:39.900 --> 00:00:45.100
+Add PC. Enter the PC address for your connection, including port 48189.
+
+00:00:45.100 --> 00:00:50.800
+Pair. Check the request. Enter the four digits from your own Moonlight screen.
+
+00:00:50.800 --> 00:00:55.900
+Handheld. You can play now. For a one-click launch, choose Handheld.
+
+00:00:55.900 --> 00:01:00.800
+Steam Deck LCD. Switch to Tailscale for travel. Start at 800p, 60 fps and 10 Mbps.
+
+00:01:00.800 --> 00:01:04.900
+Shortcut. Download the shortcut and transfer it privately to the Deck.
+
+00:01:04.900 --> 00:01:08.920
+Desktop Mode. Make the file executable and add it to Steam as a non-Steam game.

@@ -1,22 +1,25 @@
 <script setup>
 /** @file Create reproducible Moonlight Qt shortcuts without changing the host's desktop. */
 import { computed, ref, reactive, watch } from 'vue'
-import { Copy, Download, Check, ArrowUpRight, House, Globe } from '@lucide/vue'
+import { Copy, Download, Check, ArrowUpRight, House, Globe, Shield } from '@lucide/vue'
 import Modal from './Modal.vue'
 import { deckCommand, awayRate } from './model.js'
 import { shortcut } from './performance.js'
 
-const props = defineProps({ profile: Object, address: String, port: String, apps: Array, codecs: Array })
+const props = defineProps({ profile: Object, address: String, port: String, apps: Array, codecs: Array, routes: Object })
 defineEmits(['close'])
 const targets = computed(() => props.apps.map(a => a.name).filter(n => ['Desktop','Steam Big Picture'].includes(n)))
-const home = ref(props.address), remote = ref(''), app = ref(targets.value[0] || '')
-const options = reactive({ ...props.profile, away:false, overlay:false, report:false, response:false,
+const app = ref(targets.value[0] || '')
+const addresses = reactive({home:props.address, tail:props.routes.tail, wire:props.routes.wire})
+const options = reactive({ ...props.profile, route:props.routes.first, overlay:false, report:false, response:false,
   preview:'off', dynamic:true, age:65, rebuild:false,
   codec: props.codecs.length === 1 && props.codecs[0] === 'H.264' && !props.profile.hdr ? 'H.264' : 'HEVC' })
 const host = computed({
-  get: () => options.away ? remote.value : home.value,
-  set: value => { if (options.away) remote.value = value; else home.value = value },
+  get: () => addresses[options.route],
+  set: value => { addresses[options.route] = value },
 })
+const away = computed(() => options.route !== 'home')
+const wire = computed(() => options.route === 'wire')
 const lab = computed(() => options.preview !== 'off' || options.rebuild)
 const suggestion = computed(() => awayRate(options.resolution, options.fps))
 const customized = ref(false)
@@ -25,17 +28,17 @@ const copied = ref(false), message = ref(''), expanded = ref(false)
 const command = computed(() => deckCommand(host.value, props.port, options, app.value))
 const supported = computed(() => !props.codecs.length || props.codecs.includes(options.codec))
 
-watch(() => options.away, away => {
-  if (away) homeRate.value = options.rate
-  options.rate = away ? suggestion.value : homeRate.value
+watch(() => options.route, (next, previous) => {
+  if (previous === 'home') homeRate.value = options.rate
+  options.rate = next === 'home' ? homeRate.value : suggestion.value
   customized.value = false
-})
+}, {immediate:true})
 watch(() => [options.hdr,options.resolution], ([hdr,resolution]) => {
   if (hdr) options.preview = 'off'
   if (hdr || resolution !== '1920x1080') options.rebuild = false
 })
 watch(suggestion, rate => {
-  if (options.away && !customized.value) options.rate = rate
+  if (away.value && !customized.value) options.rate = rate
 })
 watch(command, () => { message.value = ''; copied.value = false })
 
@@ -58,7 +61,7 @@ function download() {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = (lab.value ? 'Suncat-Lab-' : 'Suncat-') + (options.away ? 'Away-' : '') + options.resolution + '-' + options.fps + (options.hdr ? '-HDR' : '') + '.sh'
+  link.download = (lab.value ? 'Suncat-Lab-' : 'Suncat-') + (wire.value ? 'WireGuard-' : away.value ? 'Tailscale-' : '') + options.resolution + '-' + options.fps + (options.hdr ? '-HDR' : '') + '.sh'
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1500)
   message.value = 'Transfer the file to the Deck. In Desktop Mode, mark it executable and add it to Steam as a non-Steam game.'
@@ -67,11 +70,15 @@ function download() {
 <template>
   <Modal :title="profile.label" label="Steam Deck shortcut" @close="$emit('close')">
     <div class="path-switch" role="radiogroup" aria-label="Connection">
-      <label><input type="radio" name="route" v-model="options.away" :value="false"/><span><House/>At home</span></label>
-      <label><input type="radio" name="route" v-model="options.away" :value="true"/><span><Globe/>Tailscale</span></label>
+      <label><input type="radio" name="route" v-model="options.route" value="home"/><span><House/>At home</span></label>
+      <label><input type="radio" name="route" v-model="options.route" value="tail"/><span><Globe/>Tailscale</span></label>
+      <label><input type="radio" name="route" v-model="options.route" value="wire"/><span><Shield/>WireGuard</span></label>
     </div>
-    <p class="small" v-if="options.away">Use the gaming PC’s Tailscale address. A direct connection works best. Leave the exit node off for this stream.</p>
+    <p class="small" v-if="wire">Use this PC’s private tunnel address. Activate WireGuard on the Deck before launching.</p>
+    <p class="small" v-else-if="away">Use this PC’s Tailscale address. A direct connection works best. An exit node isn’t needed.</p>
     <p class="small" v-else>{{ profile.hint }}</p>
+    <details class="quality">
+      <summary><span>Stream quality</span><small>{{options.resolution.replace('x',' × ')}} · {{options.fps}} fps · {{options.hdr ? 'HDR' : 'SDR'}} · {{options.codec}} · {{options.rate}} Mbps</small></summary>
     <div class="split">
       <label>Resolution<select v-model="options.resolution">
         <option v-for="r in ['1280x800','1920x1080','2560x1440','3840x2160']" :key="r" :value="r">{{ r.replace('x',' × ') }}</option>
@@ -85,13 +92,15 @@ function download() {
     <label><span class="row">Video bitrate <span class="accent numeric">{{ options.rate }} Mbps</span></span>
       <input type="range" min="5" max="150" step="5" v-model.number="options.rate" @input="customized=true"/>
     </label>
-    <small v-if="options.away" class="rate-hint">Try {{ suggestion }} Mbps first. Leave room for other traffic on the PC’s upload connection.</small>
+    <small v-if="away" class="rate-hint">Try {{ suggestion }} Mbps first. Leave room for other traffic on the PC’s upload connection.</small>
+    </details>
     <div class="split">
-      <label>{{ options.away ? 'PC on Tailscale' : 'IP or hostname' }}<input v-model="host" :placeholder="options.away ? '100.x.x.x or name' : 'Gaming PC'" autocomplete="off" spellcheck="false" maxlength="253"/></label>
+      <label>{{ wire ? 'PC on WireGuard' : away ? 'PC on Tailscale' : 'IP or hostname' }}<input v-model="host" :placeholder="wire ? 'Private IPv4' : away ? '100.x.x.x or name' : 'Gaming PC'" autocomplete="off" spellcheck="false" maxlength="253"/></label>
       <label>Open on launch<select v-model="app"><option v-for="n in targets" :key="n" :value="n">{{ n }}</option></select></label>
     </div>
     <p class="small" v-if="!targets.length">Add Desktop or Steam Big Picture to the library before exporting.</p>
-    <p class="small" v-else-if="!command && options.away">Enter the paired PC’s Tailscale IPv4 or MagicDNS name without a port. Suncat adds port {{ port }}.</p>
+    <p class="small" v-else-if="!command && wire">Enter just the PC’s private WireGuard IPv4. You can find it in Suncat → Network options → WireGuard.</p>
+    <p class="small" v-else-if="!command && away">Enter the paired PC’s Tailscale IPv4 or MagicDNS name without a port. Suncat adds port {{ port }}.</p>
     <p class="small" v-else-if="!command">Use the paired PC’s IP or hostname without a port. Suncat adds port {{ port }} for you.</p>
     <p v-if="!supported" class="warning small">This host did not report {{ options.codec }}. Check the encoder before launching.</p>
     <p v-if="options.fps===120 && options.resolution==='3840x2160'" class="warning small">4K at 120 Hz needs a compatible dock, cable and screen. Verify the Deck can decode it on time. Start at 1080p120.</p>

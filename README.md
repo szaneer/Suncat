@@ -3,7 +3,9 @@
   <h1>Suncat</h1>
   <p>A Windows game streaming host for Moonlight, built on Sunshine.</p>
   <a href="suncat/README.md">Get started</a> ·
-  <a href="suncat/wake/Readme.txt">Remote wake</a> ·
+  <a href="suncat/screens/onboarding.mp4">Watch setup</a> ·
+  <a href="suncat/windows/Networking.md">Remote play</a> ·
+  <a href="suncat/wake/Readme.txt">Wake</a> ·
   <a href="suncat/README.md#build-from-source">Build from source</a>
 </div>
 
@@ -15,11 +17,11 @@
 **Preview for Windows 11 x64.** Install a portable host, pair a Moonlight device, then pick a shortcut for the handheld, a 4K TV or a 120 Hz display. Keep your existing Apollo install and its pairings separate. The dashboard runs on the gaming PC.
 
 - Stream through [Sunshine v2026.914.233613](https://github.com/SunshineStream/Sunshine/releases/tag/v2026.914.233613) using its existing GameStream protocol and encoders. The launcher verifies the pinned Windows release, then installs Suncat's local dashboard.
-- Allow private Ethernet, a single Tailscale client or both. UPnP is off. Administration stays on the host PC. No Suncat cloud account, public router ports or service installation.
+- Choose private Ethernet, one Tailscale device, one WireGuard peer, or a combination. The launcher can install the official Windows VPN apps. They keep your credentials and keys. Administration stays on the host PC, with UPnP disabled.
 - Use a physical display or try a temporary display with an **existing** compatible SudoVDA driver. No drivers are bundled.
 - Test the ordinary Moonlight client first. The [setup guide](suncat/README.md) distinguishes tested software paths from targets such as NVENC, headless HDR and 120 Hz that still need a hardware test.
 
-This is an independent GPLv3 fork. The `suncat` branch contains the work here. The screenshots use simulated devices. Keep real network addresses, keys, settings, session logs and pairing codes private.
+This is an independent GPLv3 fork. The `suncat` branch contains the work here. The [setup walkthrough](suncat/screens/onboarding.mp4) and [WireGuard clip](suncat/screens/wireguard.mp4) use simulated installs, logins and devices. Keep real network addresses, keys, settings, session logs and pairing codes private.
 
 <details>
 <summary>Upstream Sunshine README and project credits</summary>

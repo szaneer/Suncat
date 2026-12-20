@@ -160,7 +160,10 @@ namespace Suncat {
         internal static string Lan() {
             try {
                 var adapters = NetworkInterface.GetAllNetworkInterfaces()
-                    .Where(n => n.OperationalStatus == OperationalStatus.Up && (n.NetworkInterfaceType == NetworkInterfaceType.Ethernet ||
+                    .Where(n => n.OperationalStatus == OperationalStatus.Up &&
+                        !n.Description.StartsWith("WireGuard Tunnel", StringComparison.OrdinalIgnoreCase) &&
+                        !String.Equals(n.Name, "Tailscale", StringComparison.OrdinalIgnoreCase) &&
+                        (n.NetworkInterfaceType == NetworkInterfaceType.Ethernet ||
                         n.NetworkInterfaceType == NetworkInterfaceType.GigabitEthernet || n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211))
                     .OrderBy(n => n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 ? 1 : 0);
                 foreach (var adapter in adapters) {

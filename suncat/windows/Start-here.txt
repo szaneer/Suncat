@@ -13,11 +13,28 @@ if the Ethernet device is not armed for wake. Test from another network.
    the first test. Extract the archive to a folder and open Suncat.exe as a
    normal user. Existing Apollo settings and pairings stay separate.
 
-2. On a trusted, private Ethernet network, turn on Allow home streaming.
-   For remote play, run Tailscale on the PC and Deck. Under Network options,
-   allow the Deck's own Tailscale IPv4 address. You can choose both. Only
-   the firewall commands require administrator approval. Decline separate
-   broad Windows firewall exceptions for Sunshine. Never forward ports.
+2. If you trust your private Ethernet network, turn on Allow home streaming.
+   For remote play, choose Network options. You can use one or both VPNs.
+   Suncat offers the official installers if needed. Existing installations
+   at the standard paths are left alone. Keep Windows protection enabled.
+
+   Tailscale (recommended)
+   - Choose Install Tailscale, if shown. Check the publisher, Tailscale Inc.
+   - Open Tailscale. Use Log in from its tray icon. Install and sign in to
+     Tailscale on the Deck with the same account. Return here and Refresh.
+   - Turn on Allow one Tailscale device. Choose your Deck or type its
+     Tailscale IPv4. Check the address and choose Use these settings.
+
+   WireGuard (requires existing profiles)
+   - Choose Install WireGuard, if shown. Check the publisher, WireGuard LLC.
+   - Import each device's own profile in WireGuard and activate the tunnel
+     on both ends. Keep private keys with WireGuard. Return and Refresh.
+   - Allow one WireGuard device. Choose the active PC tunnel and enter the
+     Deck's private tunnel IPv4. Check the address and save.
+
+   Windows can ask for approval for vendor installation, tunnel management
+   and Suncat firewall rules. Decline separate broad firewall exceptions
+   for Sunshine. Do not forward game or dashboard ports.
 
 3. Choose Install and start. Suncat checks the official 36 MiB Sunshine
    archive against a pinned SHA-256 digest. For offline setup, put the
@@ -30,8 +47,8 @@ if the Ethernet device is not armed for wake. Test from another network.
    Keep credentials, pairing codes and config files private.
 
 5. Open Moonlight on the Steam Deck. Add PC manually using the gaming PC's
-   LAN IPv4 address followed by :48189 at home, or its Tailscale address
-   followed by :48189 when away. Enter the PIN in the local Suncat dashboard
+   LAN IPv4 at home or its active VPN address when away. Include :48189.
+   Find both in Pair device. Enter the PIN in the local Suncat dashboard
    for your own request only. Choose Desktop. Test controller and audio.
    Pair and check it before leaving home. If the client certificate is lost,
    repeat pairing while you have local access.
@@ -40,18 +57,23 @@ Start at 1280 x 800, 60 fps, SDR, HEVC hardware decoding, 10 to 15 Mbps.
 The LCD handheld is 60 Hz SDR. For a compatible external display, test
 1080p120 and 4K60 separately. Enable HDR only if supported end to end.
 Use Game Mode on a TV. A direct Tailscale connection is preferable to a
-relay. The exit node is unnecessary for peer-to-peer gaming.
+relay. The exit node is unnecessary for peer-to-peer gaming. Once installed,
+select your online Deck under Network options > Tailscale and use Test route.
+It measures only network round trips. Test your actual game too.
 
 Headless mode is optional. Stop Suncat after the first test. If the installed
 SudoVDA driver is available, enable Headless mode and start again. The app
 stays in the tray to keep the virtual display active. Disconnect to restore
-your display. Stop the host to remove Suncat Panel. No drivers are installed.
+your display. Stop the host to remove Suncat Panel. Suncat never installs a
+display driver. Optional VPN apps manage their own networking components.
 Windows gamepad support needs an existing compatible virtual input driver.
 
 Sleep and removal
 - Start Suncat before sleeping. The PC must resume the same signed-in Windows
   session. Wake-on-LAN does not sign in or launch apps after reboot.
-- Turn off both Network options and apply to remove Suncat's firewall rules.
+- Turn off home streaming and both VPN options, then apply to remove Suncat's
+  rules. VPNs remain installed. Manage them in their official apps or in
+  Windows Settings. Network access changes do not revoke Moonlight pairings.
   Stop the host, quit the launcher and back up files you want to keep.
   The portable host, private config and notices live in %LOCALAPPDATA%\Suncat.
   Removing that folder erases Suncat pairings and settings. Apollo is separate.

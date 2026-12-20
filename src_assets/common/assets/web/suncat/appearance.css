@@ -105,11 +105,15 @@ footer>div { gap:20px }
 .choice input:checked+.mini { outline:3px solid var(--accent);outline-offset:2px }
 .choice input:focus-visible+.mini { outline:3px solid var(--ink); outline-offset:2px }
 .choice:has(input:checked) { color:var(--accent) }
-.path-switch {display:grid;grid-template-columns:1fr 1fr;background:var(--secondary);padding:4px;border-radius:14px}
+.path-switch {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--secondary);padding:4px;border-radius:14px}
 .path-switch label {position:relative;margin:0;cursor:pointer}
 .path-switch input {position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0}
 .path-switch span {display:flex;align-items:center;gap:7px;justify-content:center;min-height:36px;border-radius:10px;color:var(--muted);font-size:14px}
 .path-switch svg {width:16px;height:16px}
+@media(max-width:480px) {
+  .path-switch span {font-size:clamp(11px,3.3vw,14px);gap:0}
+  .path-switch svg {display:none}
+}
 .path-switch input:checked+span {background:var(--current);color:var(--ink);box-shadow:0 2px 5px #0002}
 .path-switch input:focus-visible+span {outline:2px solid var(--accent);outline-offset:1px}
 .rate-hint {display:block;margin-top:6px;font-size:13px;color:var(--muted)}
@@ -121,7 +125,14 @@ footer>div { gap:20px }
 .launch-options .toggle + .small { margin-left:28px }
 .launch-options summary small { margin:0 0 0 5px; display:inline; font-size:12px; color:var(--muted) }
 .launch-options select { margin-bottom:10px }
-.launch-actions { position:sticky; bottom:-1px; margin:0; padding:14px 0 5px; background:var(--surface); box-shadow:0 16px var(--surface) }
+.launch-actions { margin:0; padding:18px 0 0 }
+.quality { margin:16px 0 4px; padding:0 16px; border-radius:16px; background:var(--secondary) }
+.quality summary {padding:13px 0;color:var(--accent);font-size:14px;font-weight:520}
+.quality summary small {display:block;margin:4px 0 0 15px;color:var(--soft);font-size:13px;line-height:1.53}
+.quality[open] {padding-bottom:16px}
+.quality[open] summary {padding-bottom:0}
+.quality input[type=range] {min-height:24px}
+.quality summary:focus-visible {outline-offset:3px}
 @media(max-height:820px) {
   .dialog-content:has(.path-switch) { padding-block:19px 16px }
   .dialog-content:has(.path-switch)>.small { margin-block:9px }
@@ -274,4 +285,14 @@ footer>div { gap:20px }
 @media(forced-colors:active) {
   nav button[aria-current], .primary, .secondary, .option.selected { outline:2px solid Highlight }
   .scene { display:none }
+}
+.pair-address {
+  display:flex;align-items:center;gap:8px;width:100%;font-size:13px;margin-top:7px;padding:10px 12px;
+  color:var(--muted);border-radius:12px;background:var(--secondary);text-align:left;flex-wrap:wrap
+}
+.pair-address code {font-size:13px;color:var(--ink);user-select:text;margin-left:auto;overflow-wrap:anywhere}
+.pair-address svg {width:15px;height:15px;color:var(--accent)}
+@media(max-width:440px) {
+  .pair-address span {flex-basis:100%}
+  .pair-address code {margin-left:0;margin-right:auto;font-size:12px}
 }

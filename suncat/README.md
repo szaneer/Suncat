@@ -2,14 +2,18 @@
 
 **Start here with the regular [Moonlight Qt](https://github.com/moonlight-stream/moonlight-qt/releases/tag/v6.2.0) client.** The Windows preview adds a portable launcher, dashboard, Steam Deck shortcuts and optional network rules to a pinned build of [Sunshine](https://github.com/SunshineStream/Sunshine/releases/tag/v2026.914.233613). The audio, video, input and connection protocols are Sunshine's. You can keep Apollo installed.
 
+[Watch the 69-second setup](screens/onboarding.mp4) · [Watch WireGuard setup](screens/wireguard.mp4) · [Network guide](windows/Networking.md)
+
+The recordings show the launcher and dashboard with simulated installs, accounts and devices. The Windows authorization prompts are omitted.
+
 ## First stream
 
 1. Sign in to Windows 11 x64 as a normal user. End any current Apollo session. Start with one active screen, an up-to-date GPU driver, a working playback device and an existing virtual gamepad driver if you want to use the Deck controls. Keep a local way to recover before trying the remote setup.
 2. Verify the downloaded ZIP against its published SHA-256, extract it, then open `Suncat.exe`. The preview is unsigned. Do not disable Windows protections. [Build it locally](#build-from-source) if needed.
-3. Select **Allow home streaming** if your trusted Ethernet network has a Private profile. To play away, install Tailscale on the Deck and the PC, then choose **Network options** and enter the **Deck's** Tailscale IPv4. Either or both scopes can be used. Only firewall changes request elevation. Decline broad firewall exceptions.
+3. Select **Allow home streaming** on trusted, private Ethernet. For travel, open [**Network options**](windows/Networking.md) to install or open Tailscale or WireGuard. Finish sign-in or tunnel activation in the official app. Refresh and choose **the Deck’s address**. These options are independent. Review the publisher and Windows approval prompts for VPN setup and Suncat firewall rules. Decline broad firewall exceptions.
 4. Choose **Install and start**. The launcher downloads the official 36 MiB portable archive or uses a matching `Sunshine-Windows-AMD64-lite.zip` beside it. It verifies the archive's size and [pinned SHA-256](windows/Package.cs) before extraction.
 5. On the PC, use the browser Suncat opens at **https://127.0.0.1:48190/**. Sunshine uses a self-signed certificate. Check the exact address and that you just launched this copy. Choose a unique password. After setup the launcher switches from loopback setup to normal streaming. Sign in locally.
-6. In Moonlight, manually add the **PC's** address with `:48189` appended. At home, copy the LAN address shown in Suncat. Away, use the PC's Tailscale address. Approve only your own request in **Pair device**, then select **Desktop**. Check audio, controls and the stream statistics. Pair before you leave.
+6. In Moonlight, manually add the **PC's** address with `:48189` appended. At home, copy the LAN address shown in Suncat. Away, use the PC's Tailscale or WireGuard tunnel address. Approve only your own request in **Pair device**, then select **Desktop**. Check audio, controls and the stream statistics. Pair before you leave.
 
 ### Pick a starting point
 
@@ -28,12 +32,13 @@ The built-in LCD is 60 Hz SDR. On external displays, check the entire dock, cabl
 - Use a direct peer-to-peer Tailscale path when possible. Do not forward router ports. You do not need to route internet traffic through the apartment or home exit node. At home, the ordinary LAN address avoids the tunnel. Merely running Tailscale will generally have little effect when playing locally.
 - Keep the gaming PC signed in with Suncat running before it sleeps. Wake-on-LAN cannot launch apps or sign you in after a reboot. Do not enable automatic login. A locked desktop, UAC secure desktop or a driver that resets during resume can require local intervention. Test sleep, wake, unlock and a full stream using a second network before relying on it.
 - Wake requests sent from another network need an awake peer on the PC's LAN. Your existing exit node can serve as that peer if it supports Tailscale wake requests, stays awake and is on the same broadcast network. See the [Mac and SteamOS wake instructions](wake/Readme.txt).
+- In the installed host, open **Network options → Tailscale**, choose your online device and use **Test route**. This quick check uses five samples after path negotiation. Direct and relayed traffic can have substantially different latency.
 - Run `python3 suncat_route.py --save` on the client from the [wake folder](wake) at idle and again during a stream. Compare the path, median RTT, 95th percentile and missed probes. Look for [relays](https://tailscale.com/kb/1257/connection-types) and loaded latency. A prompt wake acknowledgement is not evidence that the stream is ready.
 - Enable the optional session report on a downloaded shortcut, play for at least a minute, then quit the stream. The script filters numerical Moonlight metrics into `~/Suncat/session-*.txt`. Read it under **Diagnostics** on the PC. This step requires transferring that file. No remote dashboard is needed. The browser does not upload reports.
 
 ## Headless mode
 
-Stop Suncat, finish any Apollo stream and enable **Headless mode** if a compatible SudoVDA virtual display driver is already present. Start Suncat and check that **Suncat Panel** is the capture display. Suncat requests a separate monitor identifier and verifies its name and ID against the host probe. If the driver or monitor cannot be confirmed, use the physical screen. The launcher does not install, modify or uninstall drivers.
+Stop Suncat, finish any Apollo stream and enable **Headless mode** if a compatible SudoVDA virtual display driver is already present. Start Suncat and check that **Suncat Panel** is the capture display. Suncat requests a separate monitor identifier and verifies its name and ID against the host probe. If the driver or monitor cannot be confirmed, use the physical screen. The launcher does not install, modify or uninstall display drivers.
 
 The headless profile asks Sunshine to make this panel primary during a session, match the client mode where supported, then restore display settings after disconnect. Keep the tray process alive for the virtual display lease. Stop the host to release the panel. Driver version, offered modes and Windows HDR support matter. A physical display or an appropriate EDID emulator remains an option if the driver is unavailable. Check streaming without the monitor **while you can still reconnect it**.
 
@@ -43,7 +48,7 @@ The headless profile asks Sunshine to make this panel primary during a session, 
 - A paired device can see your desktop and control the PC. Use a private tailnet with restrictive access controls. Pause or revoke a lost device immediately and remove its firewall rule. Never publish credentials, addresses, PINs, config folders, screenshots of real pairings or full logs.
 - New profiles require encryption on both LAN and WAN, disable UPnP and restrict the management UI to the PC. **Advanced** opens Sunshine's own tools, including application commands. Treat changes there as privileged. Avoid changing security settings, ports and paths.
 - The optional firewall rules target this copy of Sunshine, TCP 48184/48189/48210 and UDP 48198/48199/48200 on selected interfaces. They exclude the management port 48190. Existing rules and third-party firewalls can change effective access.
-- To remove Suncat's rules, turn off both options and apply. Stop the host and close the launcher. Back up any needed config and pairings privately before removing the portable folder. There is no Suncat background service.
+- To remove Suncat's rules, turn off home streaming and both VPN options and apply. Manage installed VPNs separately. Stop the host and close the launcher. Back up any needed config and pairings privately before removing the portable folder. There is no Suncat background service.
 - This preview uses the pinned upstream binary. Review [upstream security advisories](https://github.com/SunshineStream/Sunshine/security/advisories) and recheck version, archive, executable and library digests together before updating. An asset digest checks file identity. It does not prove that the software is free of defects.
 
 ## Build from source

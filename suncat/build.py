@@ -77,7 +77,12 @@ def artwork():
             page.goto('https://suncat.invalid/')
             scene = page.locator('.scene').evaluate('(svg) => svg.outerHTML')
             mark = (ROOT / 'src_assets/common/assets/web/suncat/mark.svg').read_text()
-            page.set_content('<style>body{margin:0}svg{width:1080px;height:380px}</style>' + scene)
+            # Render in a clean page so the dashboard's strict CSP stays intact.
+            page.close()
+            page = browser.new_page(viewport={'width': 1080, 'height': 380}, reduced_motion='reduce')
+            page.route('**/*', lambda route: route.abort())
+            page.set_content('<!doctype html><style>body{margin:0}svg{display:block;width:1080px;height:380px}</style>' + scene)
+            assert page.locator('svg').bounding_box() == {'x': 0, 'y': 0, 'width': 1080, 'height': 380}
             page.screenshot(path=RES / 'banner.png')
             entries = []
             for size in [16, 24, 32, 48, 64, 128, 256]:
@@ -129,7 +134,7 @@ def compiler_args(tests=False):
         args.append('-resource:resources/' + filename + ',' + filename)
     args.extend('windows/' + p.name for p in sorted(WINDOWS.glob('*.cs')))
     if tests:
-        args.extend(['-main:Suncat.Checks', 'tests/Checks.cs'])
+        args.extend(['-main:Suncat.Checks', 'tests/Checks.cs', 'tests/Onboarding.cs'])
     return args
 
 

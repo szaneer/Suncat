@@ -1,21 +1,31 @@
 <script setup>
 /** @file Pair only a selected Moonlight request, without ever persisting a PIN. */
 import { computed, ref, watch, nextTick } from 'vue'
-import { LoaderCircle, ShieldCheck, MonitorSmartphone, ArrowRight, RefreshCw } from '@lucide/vue'
+import { LoaderCircle, ShieldCheck, MonitorSmartphone, ArrowRight, RefreshCw, Check, Copy } from '@lucide/vue'
 import { api } from './api.js'
 import { pairPayload } from './model.js'
 import Modal from './Modal.vue'
-const props = defineProps({ requests: Array, name: String, address: String, offline: Boolean })
+const props = defineProps({ requests: Array, name: String, endpoints: Array, offline: Boolean })
 const emit = defineEmits(['close', 'complete', 'refresh'])
-const id = ref(''), pin = ref(''), name = ref(''), error = ref(''), input = ref(null)
+const id = ref(''), pin = ref(''), deviceName = ref(''), error = ref(''), input = ref(null)
 const busy = ref(false), first = ref(true)
+const copied = ref('')
+
+/** @brief Copy only the displayed host and port. Do not touch a pending PIN. */
+async function copyAddress(value) {
+  try {
+    await navigator.clipboard.writeText(value)
+    copied.value = value
+    setTimeout(() => { copied.value = '' }, 2000)
+  } catch { error.value = 'Select the address and copy it manually.' }
+}
 const current = computed(() => props.requests.find(p => p.id === id.value))
 
 /** @brief Explicit selection discards the previous device's PIN. */
 function select(value) {
   id.value = value
   pin.value = error.value = ''
-  name.value = ['roth', 'unknown'].includes(current.value?.name?.toLowerCase()) ? '' : current.value?.name || ''
+  deviceName.value = ['roth', 'unknown'].includes(current.value?.name?.toLowerCase()) ? '' : current.value?.name || ''
   first.value = false
   nextTick(() => input.value?.focus())
 }
@@ -34,9 +44,9 @@ async function submit(decline = false) {
   error.value = ''
   busy.value = true
   try {
-    const data = decline ? {pairing_id: id.value} : pairPayload(props.requests, id.value, name.value, pin.value)
+    const data = decline ? {pairing_id: id.value} : pairPayload(props.requests, id.value, deviceName.value, pin.value)
     await api('pin', decline ? 'DELETE' : 'POST', data)
-    emit('complete', decline ? 'Request declined' : name.value.trim() + ' paired')
+    emit('complete', decline ? 'Request declined' : deviceName.value.trim() + ' paired')
   } catch (e) {
     error.value = e.message
     emit('refresh')
@@ -54,7 +64,12 @@ async function submit(decline = false) {
       </div>
       <ol class="steps">
         <li>Open Moonlight and select <strong>{{ name }}</strong>.</li>
-        <li v-if="address">If it is missing, use <strong>Add PC</strong> and enter <code>{{ address }}</code>.</li>
+        <li v-if="endpoints.length">If it is missing, choose <strong>Add PC</strong> and enter the address for your connection.
+          <button v-for="item in endpoints" :key="item.name" class="pair-address" @click="copyAddress(item.value)"
+            title="Copy address">
+            <span>{{ item.name }}</span><code>{{ item.value }}</code><Check v-if="copied===item.value"/><Copy v-else/>
+          </button>
+        </li>
         <li v-else>If it is missing, use <strong>Add PC</strong> and enter this PC’s address with its stream port.</li>
         <li>Keep the four-digit PIN visible. The entry field will appear here.</li>
       </ol>
@@ -72,11 +87,11 @@ async function submit(decline = false) {
       <label>Moonlight PIN<input ref="input" type="text" autocomplete="off" inputmode="numeric"
         class="pin" placeholder="0000" maxlength="4" required pattern="[0-9]{4}" :disabled="!current || busy"
         :value="pin" @input="pin=$event.target.value.replace(/\D/g, '').slice(0,4); $event.target.value=pin"/></label>
-      <label>Device name<input v-model="name" autocomplete="off" maxlength="128" placeholder="Steam Deck" :disabled="!current || busy" required/></label>
+      <label>Device name<input v-model="deviceName" autocomplete="off" maxlength="128" placeholder="Steam Deck" :disabled="!current || busy" required/></label>
       <p class="small notice"><ShieldCheck/>Only pair a device you recognize. It will be able to see and control this PC.</p>
       <div class="actions">
         <button class="secondary" type="button" :disabled="!current || busy" @click="submit(true)">Decline</button>
-        <button class="primary" :disabled="!current || busy || pin.length !== 4 || !name.trim()">Pair device <LoaderCircle v-if="busy" class="spin"/><ArrowRight v-else/></button>
+        <button class="primary" :disabled="!current || busy || pin.length !== 4 || !deviceName.trim()">Pair device <LoaderCircle v-if="busy" class="spin"/><ArrowRight v-else/></button>
       </div>
     </form>
     <p class="error" role="alert" v-if="error">{{ error }}</p>

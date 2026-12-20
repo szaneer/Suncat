@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:02.960
+WireGuard. Open Network options and select WireGuard.
+
+00:00:02.960 --> 00:00:05.450
+Install. Suncat checks the official installer. An existing installation stays in place.
+
+00:00:05.450 --> 00:00:09.660
+Connect. Import each device’s own profile in WireGuard and activate both ends.
+
+00:00:09.660 --> 00:00:12.600
+Refresh. Choose the active tunnel. Use this PC’s address in Moonlight.
+
+00:00:12.600 --> 00:00:17.450
+Allow the Deck. Enter the Deck’s private tunnel IP. Suncat never needs your keys.
+
+00:00:17.450 --> 00:00:21.900
+Review. Save, then install and start the host. Only streaming ports are shared.
