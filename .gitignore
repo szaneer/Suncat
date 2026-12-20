@@ -57,3 +57,6 @@ node_modules/
 *.pyc
 .venv/
 venv/
+
+# Generated test caches
+__pycache__/

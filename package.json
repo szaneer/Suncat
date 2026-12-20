@@ -5,28 +5,27 @@
     "build": "vite build --debug",
     "build-clean": "vite build --debug --emptyOutDir",
     "dev": "vite build --watch",
-    "serve": "serve ./tests/fixtures/http --no-port-switching"
+    "serve": "serve ./tests/fixtures/http --no-port-switching",
+    "suncat:build": "vite build --config suncat/vite.config.js && vite build --config suncat/vite.config.js --mode advanced",
+    "suncat:test": "node --test suncat/tests/*.test.js"
   },
   "type": "module",
   "dependencies": {
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
     "@lucide/vue": "1.46.0",
     "bootstrap": "5.3.8",
     "date-fns": "4.4.0",
     "marked": "18.0.12",
-    "vue": "3.5.42",
-    "vue-i18n": "11.4.10",
+    "vue": "3.5.48",
+    "vue-i18n": "11.5.2",
     "vue3-simple-icons": "16.10.0"
   },
   "devDependencies": {
-    "@codecov/vite-plugin": "2.0.1",
-    "@vitejs/plugin-vue": "6.0.8",
-    "serve": "14.2.6",
-    "vite": "8.3.0",
+    "@vitejs/plugin-vue": "6.1.2",
+    "axe-core": "4.14.1",
+    "serve": "14.2.8",
+    "vite": "8.4.4",
     "vite-plugin-ejs": "2.0.0"
-  },
-  "overrides": {
-    "@codecov/vite-plugin": {
-      "vite": "$vite"
-    }
   }
 }

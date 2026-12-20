@@ -1,0 +1,57 @@
+Suncat 0.1  |  Windows 11 x64 preview
+
+This portable launcher is unsigned. Verify the archive against the SHA-256
+published with this build and review the source before running it. Do not
+disable SmartScreen, antivirus or firewall protections. Use a local build if
+your PC blocks this preview.
+
+1. Sign in on the gaming PC. End any Apollo stream. Leave your monitor on for
+   the first test. Extract the archive to a folder and open Suncat.exe as a
+   normal user. Existing Apollo settings and pairings stay separate.
+
+2. On a trusted, private Ethernet network, turn on Allow home streaming.
+   For remote play, run Tailscale on the PC and Deck. Under Network options,
+   allow the Deck's own Tailscale IPv4 address. You can choose both. Only
+   the firewall commands require administrator approval. Decline separate
+   broad Windows firewall exceptions for Sunshine. Never forward ports.
+
+3. Choose Install and start. Suncat checks the official 36 MiB Sunshine
+   archive against a pinned SHA-256 digest. For offline setup, put the
+   matching Sunshine-Windows-AMD64-lite.zip beside Suncat.exe beforehand.
+   https://github.com/SunshineStream/Sunshine/releases/tag/v2026.914.233613
+
+4. On this PC, use only https://127.0.0.1:48190/ in the browser Suncat opens.
+   Expect a self-signed certificate on that exact local address. Create a
+   unique login. Once the launcher says "Your host is running", sign in.
+   Keep credentials, pairing codes and config files private.
+
+5. Open Moonlight on the Steam Deck. Add PC manually using the gaming PC's
+   LAN IPv4 address followed by :48189 at home, or its Tailscale address
+   followed by :48189 when away. Enter the PIN in the local Suncat dashboard
+   for your own request only. Choose Desktop. Test controller and audio.
+   Pair and check it before leaving home. If the client certificate is lost,
+   repeat pairing while you have local access.
+
+Start at 1280 x 800, 60 fps, SDR, HEVC hardware decoding, 10 to 15 Mbps.
+The LCD handheld is 60 Hz SDR. For a compatible external display, test
+1080p120 and 4K60 separately. Enable HDR only if supported end to end.
+Use Game Mode on a TV. A direct Tailscale connection is preferable to a
+relay. The exit node is unnecessary for peer-to-peer gaming.
+
+Headless mode is optional. Stop Suncat after the first test. If the installed
+SudoVDA driver is available, enable Headless mode and start again. The app
+stays in the tray to keep the virtual display active. Disconnect to restore
+your display. Stop the host to remove Suncat Panel. No drivers are installed.
+Windows gamepad support needs an existing compatible virtual input driver.
+
+Sleep and removal
+- Start Suncat before sleeping. The PC must resume the same signed-in Windows
+  session. Wake-on-LAN does not sign in or launch apps after reboot.
+- Turn off both Network options and apply to remove Suncat's firewall rules.
+  Stop the host, quit the launcher and back up files you want to keep.
+  The portable host, private config and notices live in %LOCALAPPDATA%\Suncat.
+  Removing that folder erases Suncat pairings and settings. Apollo is separate.
+
+Suncat is based on Sunshine v2026.914.233613. GPL v3. See LICENSE and NOTICE.
+The preview was compiled and tested in a Linux lab. Validate Windows, NVENC,
+controller, firewall, display, HDR and wake behavior on your own hardware.
