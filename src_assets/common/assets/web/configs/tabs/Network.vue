@@ -1,4 +1,5 @@
 <script setup>
+import { managed } from '../../suncat/managed.js'
 import { computed, ref } from 'vue'
 import {
   Info,
@@ -19,6 +20,8 @@ const effectivePort = computed(() => +config.value?.port ?? defaultMoonlightPort
 
 <template>
   <div id="network" class="config-page">
+    <p v-if="managed" class="alert alert-info">Suncat keeps administration on this PC and requires encrypted streaming. Use Network options in the launcher to select allowed devices.</p>
+    <fieldset :disabled="managed">
     <!-- UPnP -->
     <Checkbox class="mb-3"
               id="upnp"
@@ -166,6 +169,7 @@ const effectivePort = computed(() => +config.value?.port ?? defaultMoonlightPort
       <div class="form-text">{{ $t('config.wan_encryption_mode_desc') }}</div>
     </div>
 
+    </fieldset>
     <!-- Ping Timeout -->
     <div class="mb-3">
       <label for="ping_timeout" class="form-label">{{ $t('config.ping_timeout') }}</label>

@@ -2,6 +2,7 @@
 /** @file Focused gaming settings layered over the full Sunshine configuration. */
 import { computed, ref, reactive } from 'vue'
 import { ArrowUpRight, LockKeyhole, Monitor, SlidersHorizontal, Radio, ShieldCheck, Save, Check, Cpu, Settings2 } from '@lucide/vue'
+import { managed } from './managed.js'
 import { enabled, modeFor, modes } from './model.js'
 
 const props = defineProps({ config: Object, host: Object, input: Object, offline: Boolean })
@@ -47,7 +48,7 @@ const changes = computed(() => {
   if (form.revert !== snapshot.revert) patch.dd_config_revert_on_disconnect = form.revert ? 'enabled' : 'disabled'
   if (form.hdr !== snapshot.hdr) patch.dd_hdr_option = form.hdr
   if (form.cap !== snapshot.cap) patch.max_bitrate = String(Math.round(form.cap * 1000))
-  if (form.lan !== snapshot.lan) patch.lan_encryption_mode = form.lan
+  if (!managed && form.lan !== snapshot.lan) patch.lan_encryption_mode = form.lan
   return patch
 })
 const dirty = computed(() => Object.keys(changes.value).length > 0)
@@ -96,7 +97,8 @@ function review() {
         <section class="panel pad">
           <h2 class="inline"><Radio/> Connection</h2>
           <label>Host name<input v-model="form.name" maxlength="48" placeholder="Computer name"/></label>
-          <label>LAN stream encryption<select v-model="form.lan">
+          <p v-if="managed" class="small notice"><ShieldCheck/>Suncat requires encrypted streams on both local and remote connections. Change access in the Windows launcher.</p>
+          <label v-else>LAN stream encryption<select v-model="form.lan">
             <option value="1">Use when supported</option>
             <option value="2">Require encryption</option>
             <option value="0" v-if="snapshot.lan==='0'">Off (current)</option>

@@ -71,7 +71,7 @@ namespace Suncat {
 
         /** @brief Use only the public version family of the documented structures. */
         internal static bool Supported(byte[] version) {
-            return version != null && version.Length == 4 && version[0] == 0 && version[1] >= 2;
+            return version != null && version.Length == 4 && version[0] == 0 && version[1] == 2;
         }
 
         /** @brief Validate response length before inspecting any driver data. */

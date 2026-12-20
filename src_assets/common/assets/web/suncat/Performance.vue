@@ -16,6 +16,10 @@ const fields = [
   ['decode','Decode time','ms'],
   ['queue','Frame queue','ms'],
   ['render','Render time with V-sync','ms'],
+  ['shifts','Turn preview requests','frames'],
+  ['luma','Learned upscaling passes','frames'],
+  ['timed','Automatic timing available','frames'],
+  ['skipped','Automatic timing skipped','frames'],
 ]
 
 /** @brief Accept one bounded text file. Keep only known measurements in Vue state. */

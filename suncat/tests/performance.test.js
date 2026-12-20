@@ -62,7 +62,8 @@ test('the exported Bash shortcut strips private data and preserves the Flatpak e
   try {
     const bin = join(home,'bin')
     mkdirSync(bin)
-    const fake = ['#!/bin/bash','cat >&2 <<\'MOCK\'','Unrelated computer or token',...metrics,
+    const summary='00:01:02 - SDL Info (0): Suncat effects: shifts 4, timed 51, skipped 2, upscaling 1, luma 48, bypass 0'
+    const fake = ['#!/bin/bash','cat >&2 <<\'MOCK\'','Unrelated computer or token',summary+' PRIVATE',summary,...metrics,
       'Average decoding time: 0.0 ms PRIVATE','MOCK','exit 17'].join('\n')
     writeFileSync(join(bin,'flatpak'),fake,{mode:0o700})
     const opts = {...profiles[1],codec:'HEVC',overlay:true,report:true}
@@ -73,8 +74,38 @@ test('the exported Bash shortcut strips private data and preserves the Flatpak e
     const dir = join(home,'Suncat')
     const file = join(dir,readdirSync(dir)[0])
     const content = readFileSync(file,'utf8')
-    assert.equal(content,['Suncat target: 3840x2160x60',...metrics,''].join('\n'))
+    assert.equal(content,['Suncat target: 3840x2160x60',summary,...metrics,''].join('\n'))
     assert.equal(statSync(file).mode & 0o077,0)
     assert.equal(parseReport(content).rendered,59.94)
+    assert.equal(parseReport(content).luma,48)
   } finally { rmSync(home,{recursive:true}) }
+})
+
+test('Lab shortcuts use a separate sandbox, exact launch flags and opt-in SDR controls', () => {
+  const options = {...profiles[2],codec:'HEVC',preview:'gentle',dynamic:true,rebuild:true,report:true}
+  const command = opts => deckCommand('gaming-pc',48189,opts,'Desktop')
+  assert.match(command(options),/^flatpak run --env=PREFER_VULKAN=1 .*io\.github\.szaneer\.SuncatLab stream /)
+  for (const flag of ['VIEW=1','TURN_DPS=96','SMOOTH_MS=16','PITCH_DPS=0','AUTO_AGE=1','UPSCALE=1'])
+    assert.ok(command(options).includes('--env=SUNCAT_'+flag+' '))
+  for (const invalid of [{hdr:true},{resolution:'1280x800'},{preview:'unsafe'},{dynamic:false,age:141},
+                         {dynamic:false,age:19},{dynamic:false,age:'42;exit 1'}])
+    assert.equal(command({...options,...invalid}),'')
+  const direct = command({...options,dynamic:false,age:76,preview:'direct',rebuild:false})
+  assert.ok(direct.includes('--env=SUNCAT_AGE_MS=76'))
+  assert.doesNotMatch(direct,/SMOOTH_MS|AUTO_AGE|UPSCALE/)
+  const detail = command({...options,preview:'off'})
+  assert.ok(detail.includes('UPSCALE=1'))
+  assert.doesNotMatch(detail,/VIEW=1|AUTO_AGE/)
+  assert.match(command({...options,preview:'off',rebuild:false}),/^flatpak run com\.moonlight_stream\.Moonlight stream/)
+})
+
+test('parse bounded Lab counters and keep summaries separate across sessions', () => {
+  const line = '00:02:04 - SDL Info (0): Suncat effects: shifts 0, timed 0, skipped 72, upscaling 1, luma 0, bypass 1'
+  const result=parseReport([line,...metrics].join('\n'))
+  assert.deepEqual([result.shifts,result.timed,result.skipped,result.upscaling,result.luma,result.bypass],[0,0,72,1,0,1])
+  assert.equal(observations(result).length,3)
+  for(const invalid of [line+' SECRET',line.replace('72','9'.repeat(14)),line.replace('bypass 1','bypass 7')])
+    assert.equal(parseReport([invalid,...metrics].join('\n')).skipped,undefined)
+  assert.equal(parseReport([line,...metrics,...metrics].join('\n')).bypass,undefined)
+  assert.equal(parseReport([line,'Suncat target: 1280x800x60',...metrics].join('\n')).skipped,undefined)
 })

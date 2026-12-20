@@ -37,7 +37,9 @@ class WindowsFixture:
 
     def reset(self):
         """@brief Return to a pristine, unpaired fixture."""
+        self.managed = False
         self.data = {
+            'configLocale': {'locale':'en'},
             'config': dict(sunshine_name='Gaming PC', port='48189', version='2026.914.233613',
                            platform='windows', origin_web_ui_allowed='pc', lan_encryption_mode='1',
                            wan_encryption_mode='2', dd_configuration_option='ensure_primary',
@@ -55,11 +57,15 @@ class WindowsFixture:
         url = urlsplit(route.request.url)
         assert url.netloc == '127.0.0.1:48190', url
         path = url.path.strip('/') or 'index'
+        if path.startswith(('images/', 'assets/locale/')) and '..' not in path:
+            return route.fulfill(path=ROOT.parent/'src_assets/common/assets/web/public'/path)
         if path.startswith('assets/'):
             return route.fulfill(path=WEB / path)
         if not path.startswith('api/'):
             page = (WEB / (path + '.html')).read_text()
             page = page.replace('name="suncat-address" content=""', 'name="suncat-address" content="192.168.1.42"')
+            if self.managed:
+                page = page.replace('</head>', '<meta name="suncat-managed" content="1"></head>')
             return route.fulfill(content_type='text/html',body=page)
         if self.offline:
             return route.abort()
@@ -150,6 +156,7 @@ def run(browser):
     page.set_viewport_size({'width':1440,'height':960})
     page.get_by_role('button',name=re.compile('4K HDR')).click()
     shot(page,'tv')
+    expect(page.locator('summary',has_text='Suncat Lab')).to_have_count(0)
     page.get_by_text('Preview command',exact=True).click()
     expect(page.locator('.command')).to_contain_text('--resolution 3840x2160 --fps 60')
     with page.expect_download() as result:
@@ -181,6 +188,26 @@ def run(browser):
     shot(page,'away')
     page.set_viewport_size({'width':375,'height':760})
     shot(page,'away-mobile')
+    page.locator('summary',has_text='Suncat Lab').click()
+    page.get_by_role('combobox',name='Turn preview',exact=True).select_option('gentle')
+    expect(page.locator('.command')).to_contain_text('io.github.szaneer.SuncatLab')
+    expect(page.locator('.command')).to_contain_text('SUNCAT_AUTO_AGE=1')
+    page.get_by_label('Use stream timing').uncheck()
+    page.get_by_label('Estimated delay',exact=False).fill('76')
+    expect(page.locator('.command')).to_contain_text('SUNCAT_AGE_MS=76')
+    page.get_by_role('combobox',name='Resolution',exact=True).select_option('1920x1080')
+    page.get_by_label('Learned 2× upscaling',exact=True).check()
+    with page.expect_download() as result:
+        button(page,'Download shortcut').click()
+    command = Path(result.value.path()).read_text()
+    assert result.value.suggested_filename.startswith('Suncat-Lab-Away-')
+    assert '--env=SUNCAT_UPSCALE=1' in command and 'SUNCAT_PITCH_DPS=0' in command
+    assert 'gaming-pc:48189' in command and 'SUNCAT_BUDGET_US' not in command
+    shot(page,'launch-lab-mobile')
+    page.get_by_role('combobox',name='Color',exact=True).select_option(label='HDR10')
+    expect(page.locator('summary',has_text='Suncat Lab')).to_have_count(0)
+    expect(page.locator('.command')).to_contain_text('com.moonlight_stream.Moonlight')
+    expect(page.locator('.command')).not_to_contain_text('SUNCAT_')
     page.set_viewport_size({'width':1440,'height':960})
     page.keyboard.press('Escape')
     button(page,'Diagnostics').click()
@@ -197,8 +224,8 @@ def run(browser):
     button(page,'Pair device').click()
     expect(page.get_by_text('Waiting for a request')).to_be_visible()
     shot(page,'pair-empty')
-    fixture.data['pin']['pairings']=[dict(name='Steam Deck',address='192.168.1.26',id='f'*32)]
     button(page,'Check again').click()
+    fixture.data['pin']['pairings']=[dict(name='Steam Deck',address='192.168.1.26',id='f'*32)]
     expect(page.get_by_label('Device name')).to_have_value('Steam Deck')
     shot(page,'pair')
     page.get_by_label('Moonlight PIN').fill('0048')
@@ -263,11 +290,46 @@ def run(browser):
     if AUDIT:
         (ROOT/'accessibility.json').write_text(json.dumps(violations,indent=2))
         assert not violations, 'Check accessibility.json'
+    page.close()
     print('Passed dashboard interaction tests at 9 viewport widths.')
+
+
+def advanced(browser):
+    """@brief Verify disabled network options and the saved config on a portable install."""
+    fixture = WindowsFixture()
+    page = browser.new_page(viewport={'width':1440,'height':960}, reduced_motion='reduce', color_scheme='dark')
+    page.set_default_timeout(11000)
+    errors = []
+    page.on('pageerror',lambda error:errors.append(str(error)))
+    page.route('**/*',fixture.handle)
+    fixture.managed = True
+    fixture.data['config'].update(lan_encryption_mode='2', upnp='disabled')
+    page.goto(BASE)
+    button(page,'Settings').click()
+    expect(page.get_by_text('Suncat requires encrypted',exact=False)).to_be_visible()
+    expect(page.get_by_label('LAN stream encryption',exact=False)).to_have_count(0)
+    page.goto(BASE+'/config#network')
+    for field in ['port','upnp','lan_encryption_mode','wan_encryption_mode','bind_address','origin_web_ui_allowed']:
+        expect(page.locator('#'+field)).to_be_disabled()
+    expect(page.locator('#ping_timeout')).to_be_enabled()
+    button(page,'Save').click()
+    page.wait_for_timeout(400)
+    saved = fixture.requests[-1]
+    assert saved[0]=='config'
+    for key,value in {'upnp':'disabled','port':'48189','origin_web_ui_allowed':'pc','lan_encryption_mode':'2',
+                      'wan_encryption_mode':'2','address_family':'ipv4','install_steam_audio_drivers':'disabled'}.items():
+        assert saved[2][key]==value,key
+    fixture.managed = False
+    page.reload()
+    expect(page.locator('#port')).to_be_enabled()
+    assert not errors, errors
+    page.close()
+    print('Portable and upstream config checks passed.')
 
 
 if __name__=='__main__':
     SHOTS.mkdir(exist_ok=True,parents=True)
     with sync_playwright() as playwright:
         with playwright.chromium.launch(executable_path=shutil.which('chromium'),headless=True) as browser:
+            advanced(browser)
             run(browser)

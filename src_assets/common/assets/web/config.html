@@ -146,6 +146,7 @@
 
 <script type="module">
   import { computed, createApp } from 'vue'
+  import { managed, enforceProfile } from './suncat/managed.js'
   import { initApp } from './init'
   import Navbar from './Navbar.vue'
   import { apiFetch } from './fetch_utils'
@@ -423,7 +424,7 @@
       fetch("./api/config")
         .then((r) => r.json())
         .then((r) => {
-          this.config = r;
+          this.config = managed ? enforceProfile(r) : r;
           this.platform = this.config.platform;
 
           var app = document.getElementById("app");
@@ -522,7 +523,7 @@
           headers: {
             'Content-Type': 'application/json'
           },
-          body: JSON.stringify(config),
+          body: JSON.stringify(managed ? enforceProfile(config) : config),
         }).then((r) => {
           if (r.status === 200) {
             this.saved = true

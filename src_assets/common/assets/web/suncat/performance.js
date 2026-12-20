@@ -20,20 +20,29 @@ const fields = [
 /** @brief Parse the last complete session report without mixing samples across sessions. */
 export function parseReport(text) {
   if (typeof text !== 'string' || text.length > 1024 * 1024) return null
-  let last = null, current = null, target = null
+  let last = null, current = null, target = null, effects = null
   for (const raw of text.split(/\n/)) {
     if (raw.length > 190) continue
     const line = raw.trim()
     const mode = /^(?:Suncat target: |(?:\d\d:\d\d:\d\d - SDL Info \(0\): )?Video stream is )(\d{2,5})x(\d{2,5})x(\d{1,3})(?: \(format 0x[\da-fA-F]+\))?$/.exec(line)
     if (mode) {
       target = { width: Number(mode[1]), height: Number(mode[2]), fps: Number(mode[3]) }
-      current = null
+      current = effects = null
+      continue
+    }
+    const summary = /^(?:\d\d:\d\d:\d\d - SDL Info \(0\): )?Suncat effects: shifts (\d{1,10}), timed (\d{1,10}), skipped (\d{1,10}), upscaling ([01]), luma (\d{1,10}), bypass ([01])$/.exec(line)
+    if (summary) {
+      effects = { shifts:Number(summary[1]),timed:Number(summary[2]),skipped:Number(summary[3]),
+        upscaling:Number(summary[4]),luma:Number(summary[5]),bypass:Number(summary[6]) }
       continue
     }
     for (const [key, pattern] of fields) {
       const match = pattern.exec(line)
       if (!match) continue
-      if (key === 'incoming') current = { target }
+      if (key === 'incoming') {
+        current = { target, ...effects }
+        effects = null
+      }
       if (!current) break
       const number = Number(match[1])
       if ((key === 'loss' || key === 'jitter') && number > 100) break
@@ -50,6 +59,9 @@ export function observations(data) {
   const notes = []
   const fps = data.target?.fps
   const budget = fps ? 1000 / fps : null
+  if (data.bypass) notes.push('Suncat Lab returned to normal rendering. GPU passes were too slow or could not be timed.')
+  if (data.upscaling && !data.luma) notes.push('Learned scaling did not run. Check the Vulkan renderer, exact 2× output and unpadded 8-bit SDR video.')
+  if (data.timed === 0 && data.skipped > 0) notes.push('Automatic timing was unavailable. For turn preview, try a fixed delay estimate.')
   if (data.loss > 0.1) notes.push('Frames were lost on the network. Try Ethernet or lower the bitrate one step.')
   if (data.jitter > 0.5) notes.push('Moonlight discarded late frames. Check for uneven delivery and CPU or GPU contention.')
   if (budget && data.host > budget) notes.push('Host processing exceeded a frame interval. Check NVENC, cap the game’s frame rate and leave GPU headroom.')
@@ -83,6 +95,7 @@ export function shortcut(command, options) {
     'echo "Suncat target: ' + options.resolution + 'x' + options.fps + '" > "$report"',
     command + " 2>&1 | LC_ALL=C awk '",
     '  { sub(/\\r$/, "") }',
+    '  /^([0-9][0-9]:[0-9][0-9]:[0-9][0-9] - SDL Info \\(0\\): )?Suncat effects: shifts [0-9]+, timed [0-9]+, skipped [0-9]+, upscaling [01], luma [0-9]+, bypass [01]$/ ||',
     '  /^(Incoming frame rate from network|Decoding frame rate|Rendering frame rate): [0-9.]+ FPS$/ ||',
     '  /^Host processing latency min\\/max\\/average: [0-9.]+\\/[0-9.]+\\/[0-9.]+ ms$/ ||',
     '  /^Frames dropped (by your network connection|due to network jitter): [0-9.]+%$/ ||',

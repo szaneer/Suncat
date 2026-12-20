@@ -33,14 +33,24 @@ namespace Suncat {
             script.Append("Import-Module ($PSHOME+'\\Modules\\NetSecurity\\NetSecurity.psd1') -Force; ");
             script.Append("$program=" + Literal(executable) + "; ");
             string stem = "Suncat-" + userSid + "-";
+            if (!String.IsNullOrEmpty(tailnet)) {
+                // Reject an absent interface before disturbing the previous rules.
+                script.Append("Import-Module ($PSHOME+'\\Modules\\NetTCPIP\\NetTCPIP.psd1') -Force; ");
+                script.Append("if(-not (Get-NetIPInterface -InterfaceAlias 'Tailscale' -AddressFamily IPv4)) { throw 'Tailscale unavailable' }; ");
+            }
+            script.Append("function Remove-SuncatStreamingRules { ");
             foreach (string kind in new string[] { "LAN-TCP", "LAN-UDP", "Deck-TCP", "Deck-UDP" }) {
                 string name = Literal(stem + kind);
                 script.Append("Get-NetFirewallRule -Name " + name + " -ErrorAction SilentlyContinue | Remove-NetFirewallRule; ");
             }
+            script.Append("}; Remove-SuncatStreamingRules; ");
+            if (!lan && String.IsNullOrEmpty(tailnet)) return script.ToString();
+            script.Append("try { ");
             if (lan) Add(script, stem, "LAN", "-Profile Private -InterfaceType Wired -RemoteAddress LocalSubnet");
             if (!String.IsNullOrEmpty(tailnet)) {
                 Add(script, stem, "Deck", "-Profile Any -InterfaceAlias 'Tailscale' -RemoteAddress " + Literal(tailnet));
             }
+            script.Append("} catch { Remove-SuncatStreamingRules; throw }");
             return script.ToString();
         }
 
@@ -69,7 +79,7 @@ namespace Suncat {
                 if (process == null) throw new InvalidOperationException("Windows did not start firewall setup.");
                 process.WaitForExit();
                 if (process.ExitCode != 0)
-                    throw new InvalidOperationException("Some firewall rules may not have been applied. Check the Tailscale adapter or use Windows Defender Firewall.");
+                    throw new InvalidOperationException("Firewall update failed. Check the Tailscale adapter and the Suncat rules in Windows Defender Firewall before retrying.");
             }
         }
     }

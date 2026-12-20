@@ -1,4 +1,5 @@
 <script setup>
+import { managed } from '../../suncat/managed.js'
 import {ref} from 'vue'
 import {$tp} from '../../platform-i18n'
 import PlatformLayout from '../../PlatformLayout.vue'
@@ -59,6 +60,7 @@ const config = ref(props.config)
 
         <!-- Install Steam Audio Drivers -->
         <Checkbox class="mb-3"
+                  v-if="!managed"
                   id="install_steam_audio_drivers"
                   locale-prefix="config"
                   v-model="config.install_steam_audio_drivers"

@@ -117,7 +117,10 @@ footer>div { gap:20px }
 .launch-options, .preview-command { margin:0; border-top:1px solid var(--line) }
 .launch-options summary, .preview-command summary { min-height:40px; line-height:40px; font-weight:500; font-size:14px }
 .launch-options .toggle { margin:0 0 10px; min-height:32px }
-.launch-options .small { margin:3px 0 14px 28px }
+.launch-options .small { margin:3px 0 14px }
+.launch-options .toggle + .small { margin-left:28px }
+.launch-options summary small { margin:0 0 0 5px; display:inline; font-size:12px; color:var(--muted) }
+.launch-options select { margin-bottom:10px }
 .launch-actions { position:sticky; bottom:-1px; margin:0; padding:14px 0 5px; background:var(--surface); box-shadow:0 16px var(--surface) }
 @media(max-height:820px) {
   .dialog-content:has(.path-switch) { padding-block:19px 16px }

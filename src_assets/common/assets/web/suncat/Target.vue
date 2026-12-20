@@ -11,11 +11,13 @@ defineEmits(['close'])
 const targets = computed(() => props.apps.map(a => a.name).filter(n => ['Desktop','Steam Big Picture'].includes(n)))
 const home = ref(props.address), remote = ref(''), app = ref(targets.value[0] || '')
 const options = reactive({ ...props.profile, away:false, overlay:false, report:false, response:false,
+  preview:'off', dynamic:true, age:65, rebuild:false,
   codec: props.codecs.length === 1 && props.codecs[0] === 'H.264' && !props.profile.hdr ? 'H.264' : 'HEVC' })
 const host = computed({
   get: () => options.away ? remote.value : home.value,
   set: value => { if (options.away) remote.value = value; else home.value = value },
 })
+const lab = computed(() => options.preview !== 'off' || options.rebuild)
 const suggestion = computed(() => awayRate(options.resolution, options.fps))
 const customized = ref(false)
 const homeRate = ref(props.profile.rate)
@@ -27,6 +29,10 @@ watch(() => options.away, away => {
   if (away) homeRate.value = options.rate
   options.rate = away ? suggestion.value : homeRate.value
   customized.value = false
+})
+watch(() => [options.hdr,options.resolution], ([hdr,resolution]) => {
+  if (hdr) options.preview = 'off'
+  if (hdr || resolution !== '1920x1080') options.rebuild = false
 })
 watch(suggestion, rate => {
   if (options.away && !customized.value) options.rate = rate
@@ -52,7 +58,7 @@ function download() {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = 'Suncat-' + (options.away ? 'Away-' : '') + options.resolution + '-' + options.fps + (options.hdr ? '-HDR' : '') + '.sh'
+  link.download = (lab.value ? 'Suncat-Lab-' : 'Suncat-') + (options.away ? 'Away-' : '') + options.resolution + '-' + options.fps + (options.hdr ? '-HDR' : '') + '.sh'
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1500)
   message.value = 'Transfer the file to the Deck. In Desktop Mode, mark it executable and add it to Steam as a non-Steam game.'
@@ -89,7 +95,8 @@ function download() {
     <p class="small" v-else-if="!command">Use the paired PC’s IP or hostname without a port. Suncat adds port {{ port }} for you.</p>
     <p v-if="!supported" class="warning small">This host did not report {{ options.codec }}. Check the encoder before launching.</p>
     <p v-if="options.fps===120 && options.resolution==='3840x2160'" class="warning small">4K at 120 Hz needs a compatible dock, cable and screen. Verify the Deck can decode it on time. Start at 1080p120.</p>
-    <p class="small">Pair first in the <a href="https://flathub.org/apps/com.moonlight_stream.Moonlight" target="_blank" rel="noreferrer">Moonlight Flatpak <ArrowUpRight/></a>. These settings apply to this shortcut.</p>
+    <p class="small" v-if="lab">Pair separately in Suncat Lab on the Deck. Your normal Moonlight settings and pairings stay separate.</p>
+    <p class="small" v-else>Pair first in the <a href="https://flathub.org/apps/com.moonlight_stream.Moonlight" target="_blank" rel="noreferrer">Moonlight Flatpak <ArrowUpRight/></a>. These settings apply to this shortcut.</p>
     <details class="launch-options">
       <summary>Latency and reports <small v-if="options.response || options.overlay || options.report">· Customized</small></summary>
       <label class="toggle"><input type="checkbox" v-model="options.response"/> Test lower display latency</label>
@@ -97,6 +104,26 @@ function download() {
       <label class="toggle"><input type="checkbox" v-model="options.overlay"/> Show performance overlay</label>
       <label class="toggle"><input type="checkbox" v-model="options.report"/> Save performance report</label>
       <p v-if="options.report" class="small">The download saves timing and frame counts under Home → Suncat on the Deck. Open Diagnostics to read the file. Copy gives you only the launch command.</p>
+    </details>
+    <details v-if="!options.hdr" class="launch-options">
+      <summary>Suncat Lab <small>{{lab ? '· Enabled' : '· Experimental'}}</small></summary>
+      <p class="small">Requires the separate Lab Flatpak and Vulkan. Effects are for SDR only. Leave both off to use regular Moonlight.</p>
+      <label>Turn preview<select v-model="options.preview">
+        <option value="off">Off</option><option value="gentle">Gentle · Smoothed camera</option>
+        <option value="direct">Direct · Fast camera</option>
+      </select></label>
+      <template v-if="options.preview!=='off'">
+        <p class="small">Map a rear button to F8 in Steam Input. Hold it while looking left or right. Release if the image pulls or bends. A trigger pauses the effect. Game actions still wait for the PC.</p>
+        <label class="toggle"><input type="checkbox" v-model="options.dynamic"/> Use stream timing</label>
+        <p v-if="options.dynamic" class="small">Frames without timing data are skipped. If nothing moves, try a fixed estimate.</p>
+        <label v-else><span class="row">Estimated delay <span class="accent numeric">{{options.age}} ms</span></span>
+          <input type="range" min="20" max="140" step="1" v-model.number="options.age"/>
+          <small>Start with the network round trip plus 16 ms. Lower this if the scene jumps ahead.</small>
+        </label>
+      </template>
+      <label v-if="options.resolution==='1920x1080'" class="toggle"><input type="checkbox" v-model="options.rebuild"/> Learned 2× upscaling</label>
+      <p class="small" v-if="options.resolution!=='1920x1080'">Choose 1920 × 1080 to try learned upscaling on a 4K display.</p>
+      <p class="small" v-else-if="options.rebuild">Set the Deck’s external output and shortcut to native 4K. Requires an exact 2× image and 8-bit video. Check the performance report after playing.</p>
     </details>
     <details class="preview-command" v-if="command" :open="expanded"><summary>Preview command</summary><code class="command">{{ command }}</code></details>
     <p role="status" class="small" v-if="message">{{ message }}</p>

@@ -1,19 +1,20 @@
 @echo off
 setlocal
-title Suncat - Before you leave
+title Suncat - PC check
 echo.
-echo   SUNCAT   /   Host check
-echo   No installation. No upload. No changes to your power plan or firewall.
+echo   SUNCAT   /   Before you leave
+echo.
+echo   This read-only check runs on the gaming PC. No export or upload.
+echo   It does not install a driver or change sleep and firewall settings.
 echo.
 set "PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
-"%PS%" -NoLogo -NoProfile -Command "$ErrorActionPreference='SilentlyContinue'; $os=Get-CimInstance Win32_OperatingSystem; Write-Host 'Windows build:' $os.BuildNumber; Get-CimInstance Win32_VideoController | ForEach-Object {Write-Host 'Display:' $_.Name $_.DriverVersion}; $net=Get-NetAdapter -Physical | Where-Object Status -eq Up; foreach ($n in $net) { $p=Get-NetAdapterPowerManagement -Name $n.Name; Write-Host 'Network:' $n.MediaType $n.LinkSpeed ' / Wake on magic packet:' $p.WakeOnMagicPacket }; $ts=Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'; if (Test-Path $ts) { $s=(& $ts status --json 2>$null | ConvertFrom-Json); Write-Host 'Tailscale:' $s.BackendState ' / Online:' $s.Self.Online } else {Write-Host 'Tailscale: app not found at default path'}; $owners=Get-NetTCPConnection -LocalPort 47989 -State Listen; if ($owners) { foreach ($o in $owners) { Write-Host 'Moonlight host on default port:' (Get-Process -Id $o.OwningProcess).Name } } else {Write-Host 'Moonlight host: no listener on default port'}; Write-Host 'Windows reports these devices armed for wake:'; powercfg.exe /devicequery wake_armed"
+"%PS%" -NoLogo -NoProfile -NonInteractive -Command "$ErrorActionPreference='SilentlyContinue'; $os=Get-CimInstance Win32_OperatingSystem; Write-Host '  Windows build         ' $os.BuildNumber; foreach ($gpu in @(Get-CimInstance Win32_VideoController)) { Write-Host '  Graphics              ' $gpu.Name $gpu.DriverVersion; if ($gpu.CurrentHorizontalResolution) { Write-Host '  Current display       ' $gpu.CurrentHorizontalResolution 'x' $gpu.CurrentVerticalResolution 'at' $gpu.CurrentRefreshRate 'Hz' } }; $dev=@(Get-CimInstance Win32_PnPEntity | Where-Object { $_.ConfigManagerErrorCode -eq 0 }); if ($dev.PNPDeviceID -match 'SUDOVDA') {Write-Host '  Headless driver        SudoVDA detected. Check compatibility in Suncat.'} else {Write-Host '  Headless driver        SudoVDA not reported. Use an active display.'}; if ($dev.PNPDeviceID -match 'VIGEMBUS|VIRTUALHID') {Write-Host '  Controller driver      Detected. Test a real gamepad in Moonlight.'} else {Write-Host '  Controller driver      Not confirmed. Check Suncat Settings.'}; $armed=@(& ($env:SystemRoot+'\System32\powercfg.exe') /devicequery wake_armed); $net=@(Get-NetAdapter -Physical | Where-Object Status -eq Up); if (!$net.Count) {Write-Host '  Network                No active physical adapter reported.'}; foreach ($n in $net) { $p=Get-NetAdapterPowerManagement -Name $n.Name; $profile=Get-NetConnectionProfile -InterfaceIndex $n.ifIndex; Write-Host '  Network               ' $n.MediaType $n.LinkSpeed $profile.NetworkCategory; Write-Host '  Wake on magic packet  ' $p.WakeOnMagicPacket; Write-Host '  In Windows wake list  ' ($armed -contains $n.InterfaceDescription) }; $ts=Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'; if (Test-Path -LiteralPath $ts -PathType Leaf) { $s=(& $ts status --json 2>$null | ConvertFrom-Json); Write-Host '  Tailscale             ' $s.BackendState ' online ' $s.Self.Online } else {Write-Host '  Tailscale              Not detected at the default path.'}; $listeners=@(Get-NetTCPConnection -State Listen); foreach ($port in 48189,48190,47989) { $owners=@($listeners | Where-Object LocalPort -eq $port); $label=if ($port -eq 47989) {'Default host'} elseif ($port -eq 48189) {'Suncat host'} else {'Suncat setup'}; if ($owners.Count) { foreach ($o in $owners) { Write-Host ' ' $label $port '  ' (Get-Process -Id $o.OwningProcess).Name } } else {Write-Host ' ' $label $port '   No listener reported.'} }"
 echo.
-echo   Keep Apollo running. Test Moonlight over a hotspot with Tailscale on.
-echo   A wake setting here cannot prove your PC will wake from sleep.
+echo   A driver or listener alone cannot prove a stream works.
+echo   Pair in Moonlight. Test video, sound and controls on your LAN.
+echo   Test again through Tailscale on another network. Do not forward ports.
+echo   Start Suncat before sleep. Test wake and reconnect before traveling.
+echo   A restart may require signing in locally.
 echo.
-echo   Optional: keep this PC awake until you close this window or press Enter.
-echo   This does not prevent manual sleep, restarts or Windows updates.
-choice /C YN /N /M "  Keep awake now? [Y/N] "
-if errorlevel 2 exit /b
-"%PS%" -NoLogo -NoProfile -Command "$ErrorActionPreference='Stop'; try { $api=Add-Type -Namespace Suncat -Name Awake -MemberDefinition '[System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint flags);' -PassThru; if ($api::SetThreadExecutionState([uint32]2147483649) -eq 0) {throw 'Windows rejected the request.'}; Write-Host '  Keeping this PC awake. You can lock it with Win+L.' -ForegroundColor Green; [void](Read-Host '  Press Enter to restore normal sleep'); [void]$api::SetThreadExecutionState([uint32]2147483648) } catch {Write-Host '  Could not keep awake. Use Windows Power settings instead.' -ForegroundColor Yellow; [void](Read-Host '  Press Enter to close'); exit 1}"
+pause
 endlocal

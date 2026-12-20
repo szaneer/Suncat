@@ -156,6 +156,25 @@ export function awayRate(resolution, fps) {
   return tiers[resolution]?.[fps > 60 ? 1 : 0] ?? 10
 }
 
+/** @brief Use a separate Flatpak for explicit SDR experiments. Emit only fixed flags and bounded integers. */
+function launcher(options) {
+  const turn = options.preview ?? 'off'
+  if (!['off','gentle','direct'].includes(turn)) return ''
+  if (turn === 'off' && options.rebuild !== true) return 'flatpak run com.moonlight_stream.Moonlight stream'
+  if (options.hdr || (options.rebuild && options.resolution !== '1920x1080')) return ''
+  const flags = ['--env=PREFER_VULKAN=1']
+  if (turn !== 'off') {
+    flags.push('--env=SUNCAT_VIEW=1','--env=SUNCAT_PITCH_DPS=0')
+    if (turn === 'gentle') flags.push('--env=SUNCAT_TURN_DPS=96','--env=SUNCAT_SMOOTH_MS=16')
+    if (options.dynamic === true) flags.push('--env=SUNCAT_AUTO_AGE=1')
+    else if (Number.isInteger(options.age) && options.age >= 20 && options.age <= 140)
+      flags.push('--env=SUNCAT_AGE_MS='+options.age)
+    else return ''
+  }
+  if (options.rebuild === true) flags.push('--env=SUNCAT_UPSCALE=1')
+  return ['flatpak run',...flags,'io.github.szaneer.SuncatLab stream'].join(' ')
+}
+
 /** @brief Build the Moonlight Qt launch command from bounded, non-executable profile inputs. */
 export function deckCommand(host, port, options, app) {
   const address = addressFor(host, port)
@@ -165,7 +184,9 @@ export function deckCommand(host, port, options, app) {
       !Number.isInteger(options.rate) || options.rate < 5 || options.rate > 150 ||
       !['HEVC', 'AV1', 'H.264'].includes(options.codec) ||
       (options.hdr && options.codec === 'H.264')) return ''
-  return ['flatpak run com.moonlight_stream.Moonlight stream', address, '"' + app + '"',
+  const start = launcher(options)
+  if (!start) return ''
+  return [start, address, '"' + app + '"',
     '--resolution', options.resolution, '--fps', options.fps, '--bitrate', options.rate * 1000,
     '--video-codec', options.codec, '--video-decoder hardware', '--game-optimization',
     '--display-mode fullscreen', options.hdr ? '--hdr' : '--no-hdr', '--no-yuv444',

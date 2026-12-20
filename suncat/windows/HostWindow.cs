@@ -29,6 +29,7 @@ namespace Suncat {
         private Access selected; ///< Operator choices.
         private bool working, running, networkDirty, ready, silent; ///< Interaction state.
         private DateTime lastSeen; ///< Grace period for native host restarts.
+        private string lastWarning; ///< Present a persistent driver warning once, including after resume.
         private string address; ///< Private Ethernet or Wi-Fi address, never collected remotely.
 
         /** @brief Construct the window. No installation or network changes happen here. */
@@ -125,7 +126,8 @@ namespace Suncat {
                 driver ? "Use the installed SudoVDA virtual display. End any Apollo stream first." :
                 "SudoVDA not detected. Use an active screen or an existing virtual display.";
             local.Enabled = !working && !running;
-            networkInfo.Text = running || selected.Deck.Length > 0 ? selected.Summary :
+            networkInfo.Text = networkDirty && running ? "Changes pending. Reopen Network options to apply." :
+                running || selected.Deck.Length > 0 ? selected.Summary :
                 "Private Ethernet only. Windows asks for approval when adding firewall rules.";
             main.Enabled = !working;
             main.Text = working ? "Working…" : running ? "Open dashboard" : installed ? "Start Suncat" : "Install and start";
@@ -137,7 +139,8 @@ namespace Suncat {
             tray.Visible = running && session.Headless;
             status.ForeColor = Muted;
             status.Text = running ?
-                (selected.Ethernet || selected.Deck.Length > 0 ? "Only this PC can administer the host." :
+                (networkDirty ? "Check your network choices before connecting." :
+                 selected.Ethernet || selected.Deck.Length > 0 ? "Only this PC can administer the host." :
                     "If Moonlight can’t connect, choose Network options to allow it.") :
                 networkDirty ? "Windows will ask for permission to apply your network choices." :
                 "The dashboard opens at https://127.0.0.1:48190. Sunshine uses a self-signed certificate.";
@@ -211,7 +214,7 @@ namespace Suncat {
         /** @brief Open only the dashboard managed by the current user. */
         private void OpenDashboard() {
             try {
-                if (session.FindRunning()) HostSession.Browse(false);
+                if (session.DashboardReady()) HostSession.Browse(false);
                 else Alert("The host is restarting or offline. Try again shortly.");
             } catch (Exception ex) { Alert(ex.Message); }
         }
@@ -258,8 +261,14 @@ namespace Suncat {
             if (working || !running) return;
             if (session.FindRunning()) {
                 lastSeen = DateTime.UtcNow;
-                if (session.DisplayError != null) Alert(session.DisplayError);
-            } else if ((DateTime.UtcNow - lastSeen).TotalSeconds > 12) {
+                string warning = session.DisplayError;
+                if (lastWarning != warning) {
+                    lastWarning = warning;
+                    if (warning != null) Alert(warning);
+                    else RefreshView();
+                }
+            } else if ((DateTime.UtcNow - lastSeen).TotalSeconds > 60) {
+                lastWarning = null;
                 session.Release();
                 running = false;
                 RefreshView();

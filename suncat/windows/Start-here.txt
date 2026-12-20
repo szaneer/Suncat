@@ -5,6 +5,10 @@ published with this build and review the source before running it. Do not
 disable SmartScreen, antivirus or firewall protections. Use a local build if
 your PC blocks this preview.
 
+Optional. Run Suncat-Check.cmd for a local hardware, wake and host summary.
+It does not change any settings. Check Windows Power Management and firmware
+if the Ethernet device is not armed for wake. Test from another network.
+
 1. Sign in on the gaming PC. End any Apollo stream. Leave your monitor on for
    the first test. Extract the archive to a folder and open Suncat.exe as a
    normal user. Existing Apollo settings and pairings stay separate.

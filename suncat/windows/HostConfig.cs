@@ -19,12 +19,21 @@ namespace Suncat {
         internal const string Monitor = "Suncat Panel"; ///< EDID name, limited to 13 ASCII characters.
         internal const int Port = 48189; ///< Separate GameStream base port for side-by-side use.
 
+        /** @brief Sunshine reuses this command line on a native restart, including after an advanced save. */
+        internal static string LaunchArguments(bool probe, bool headless) {
+            const string security = "port=48189 address_family=ipv4 origin_web_ui_allowed=pc upnp=disabled " +
+                "lan_encryption_mode=2 wan_encryption_mode=2 install_steam_audio_drivers=disabled";
+            if (probe) return security + " bind_address=127.0.0.1 system_tray=disabled dd_configuration_option=disabled";
+            return (headless ? "\"config\\headless.conf\" " : "") + security;
+        }
+
         /** @brief Default to the native encoder probe and a single low-latency NVENC pass. */
         internal static string Defaults() {
             return String.Join("\r\n", new string[] {
                 "sunshine_name = Suncat",
                 "port = 48189",
                 "origin_web_ui_allowed = pc",
+                "address_family = ipv4",
                 "upnp = disabled",
                 "lan_encryption_mode = 2",
                 "wan_encryption_mode = 2",
@@ -113,14 +122,22 @@ namespace Suncat {
             }
             var expected = new Dictionary<string, string> {
                 { "port", "48189" }, { "origin_web_ui_allowed", "pc" },
-                { "upnp", "disabled" }, { "wan_encryption_mode", "2" }
+                { "lan_encryption_mode", "2" }, { "wan_encryption_mode", "2" }
             };
             foreach (var entry in expected) {
                 string configured;
                 if (!options.TryGetValue(entry.Key, out configured) || configured != entry.Value)
                     throw new InvalidDataException("Restore " + entry.Key + " = " + entry.Value + " in " + Path.GetFileName(path) + " first.");
             }
-            foreach (string key in new string[] { "credentials_file", "file_state", "log_path", "bind_address" })
+            // Previous native saves can omit safe defaults. Command-line overrides still apply.
+            foreach (var entry in new Dictionary<string, string> {
+                { "upnp", "disabled" }, { "address_family", "ipv4" }, { "install_steam_audio_drivers", "disabled" }
+            }) {
+                string configured;
+                if (options.TryGetValue(entry.Key, out configured) && configured != entry.Value)
+                    throw new InvalidDataException("Restore " + entry.Key + " = " + entry.Value + " in " + Path.GetFileName(path) + " first.");
+            }
+            foreach (string key in new string[] { "credentials_file", "file_state", "log_path", "bind_address", "csrf_allowed_origins" })
                 if (options.ContainsKey(key) && !String.IsNullOrEmpty(options[key]))
                     throw new InvalidDataException("Remove the custom " + key + " from " + Path.GetFileName(path) + " for managed startup.");
         }

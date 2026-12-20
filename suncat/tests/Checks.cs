@@ -67,6 +67,7 @@ namespace Suncat {
             Require(Encoding.ASCII.GetString(data, 28, 14).TrimEnd('\0') == HostConfig.Monitor && data[41] == 0 && data[55] == 0,
                 "name and serial boundaries");
             Require(DisplayLease.Supported(new byte[] { 0, 2, 1, 0 }), "current protocol");
+            Require(!DisplayLease.Supported(new byte[] { 0, 3, 1, 0 }), "don't assume an untested driver interface");
             Require(!DisplayLease.Supported(new byte[] { 0, 1, 0, 0 }) && !DisplayLease.Supported(new byte[] { 1, 2, 1, 0 }), "unsupported protocol");
             string id = Guid.NewGuid().ToString("B");
             const string marker = "Info: Currently available display devices:\r\n";
@@ -95,6 +96,22 @@ namespace Suncat {
             Require(HostSession.OwnsPort(table, 120, 48190, false), "all-interface listener");
             table[0] = 2;
             Require(!HostSession.OwnsPort(table, 120, 48190, false), "truncated TCP table");
+            var ambiguous = new byte[52];
+            table.CopyTo(ambiguous, 0);
+            Array.Copy(table, 4, ambiguous, 28, 24);
+            ambiguous[48] = 122;
+            Require(!HostSession.OwnsPort(ambiguous, 120, 48190, false), "conflicting listener");
+            ambiguous[36] = 1;
+            Require(HostSession.OwnsPort(ambiguous, 120, 48190, false), "unrelated port");
+            foreach (bool probe in new bool[] { false, true }) {
+                foreach (bool headless in new bool[] { false, true }) {
+                    string args = HostConfig.LaunchArguments(probe, headless);
+                    Require(args.Contains("address_family=ipv4 origin_web_ui_allowed=pc upnp=disabled") &&
+                        args.Contains("lan_encryption_mode=2 wan_encryption_mode=2"), "native restart overrides");
+                    Require(args.Contains("bind_address=127.0.0.1") == probe, "probe-only binding");
+                    Require(args.Contains("headless.conf") == (headless && !probe), "correct display profile");
+                }
+            }
         }
 
         /** @brief Install the exact public ZIP, rerun, and verify preservation of user settings and secrets. */
@@ -109,6 +126,8 @@ namespace Suncat {
             Require(File.Exists(Path.Combine(package.Web, "clients.html")), "clients page installed");
             Require(File.Exists(Path.Combine(root, "notices", "LICENSE.txt")), "included license");
             Require(File.ReadAllText(Path.Combine(package.Web,"index.html")).Contains("192.168.1.26"), "local address in authenticated HTML");
+            foreach (string page in Directory.GetFiles(package.Web, "*.html"))
+                Require(File.ReadAllText(page).Contains("name=\"suncat-managed\" content=\"1\""), "profile marker");
             string welcome = File.ReadAllText(Path.Combine(package.Web, "welcome.html"));
             Require(!welcome.Contains("192.168.1.26") && welcome.Contains("suncat-setup"), "welcome leaks no address");
             HostConfig.CheckProfile(package.DesktopConfig);
@@ -126,6 +145,18 @@ namespace Suncat {
             Require(!File.ReadAllText(Path.Combine(package.Web, "index.html")).Contains("192.168.1.26"), "stale hint removed");
             File.WriteAllText(package.DesktopConfig, config.Replace("= pc", "= wan"));
             Reject<InvalidDataException>(() => HostConfig.CheckProfile(package.DesktopConfig), "scope must stay local");
+            foreach (string unsafeConfig in new string[] {
+                    config.Replace("upnp = disabled","upnp = enabled"),
+                    config.Replace("lan_encryption_mode = 2","lan_encryption_mode = 1"),
+                    config.Replace("address_family = ipv4","address_family = both"),
+                    config + "csrf_allowed_origins = [https://example.invalid]",
+                    config + "bind_address = 0.0.0.0"
+                }) {
+                File.WriteAllText(package.DesktopConfig, unsafeConfig);
+                Reject<InvalidDataException>(() => HostConfig.CheckProfile(package.DesktopConfig), "portable access policy");
+            }
+            File.WriteAllText(package.DesktopConfig, config.Replace("upnp = disabled","").Replace("address_family = ipv4",""));
+            HostConfig.CheckProfile(package.DesktopConfig);
             File.WriteAllText(package.DesktopConfig, config + "file_state = outside.json");
             Reject<InvalidDataException>(() => HostConfig.CheckProfile(package.DesktopConfig), "private state");
             File.WriteAllText(package.DesktopConfig, config + "port = 47989");

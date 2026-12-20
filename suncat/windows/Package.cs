@@ -172,7 +172,7 @@ namespace Suncat {
                         using (Stream data = item.Open()) data.CopyTo(buffer);
                         byte[] bytes = buffer.ToArray();
                         if (item.FullName.EndsWith(".html", StringComparison.Ordinal)) {
-                            string text = Utf8.GetString(bytes);
+                            string text = Utf8.GetString(bytes).Replace("</head>", "<meta name=\"suncat-managed\" content=\"1\"></head>");
                             if (item.FullName != "welcome.html") {
                                 text = text.Replace("name=\"suncat-address\" content=\"\"",
                                     "name=\"suncat-address\" content=\"" + local + "\"");
@@ -192,19 +192,22 @@ namespace Suncat {
             var data = new MemoryStream((int)ArchiveBytes);
             try {
                 ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-                using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) }) {
+                using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel))
+                using (var http = new HttpClient(new HttpClientHandler { MaxAutomaticRedirections = 5 })) {
+                    deadline.CancelAfter(TimeSpan.FromMinutes(5));
                     http.DefaultRequestHeaders.UserAgent.ParseAdd("Suncat/0.1");
-                    using (var result = await http.GetAsync(Source, HttpCompletionOption.ResponseHeadersRead, cancel).ConfigureAwait(false)) {
+                    using (var result = await http.GetAsync(Source, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false)) {
                         result.EnsureSuccessStatusCode();
                         if (result.RequestMessage.RequestUri.Scheme != "https" ||
                             (result.Content.Headers.ContentLength ?? ArchiveBytes) != ArchiveBytes)
                             throw new InvalidDataException("Unexpected Sunshine download. Check the release URL.");
                         byte[] buffer = new byte[65536];
                         int last = -1;
-                        using (Stream remote = await result.Content.ReadAsStreamAsync().ConfigureAwait(false)) {
+                        using (Stream remote = await result.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                        using (deadline.Token.Register(remote.Dispose)) {
                             int count;
-                            while ((count = await remote.ReadAsync(buffer, 0, buffer.Length, cancel).ConfigureAwait(false)) > 0) {
-                                cancel.ThrowIfCancellationRequested();
+                            while ((count = await remote.ReadAsync(buffer, 0, buffer.Length, deadline.Token).ConfigureAwait(false)) > 0) {
+                                deadline.Token.ThrowIfCancellationRequested();
                                 if (data.Length + count > ArchiveBytes)
                                     throw new InvalidDataException("Unexpected Sunshine download size.");
                                 data.Write(buffer, 0, count);
@@ -216,8 +219,13 @@ namespace Suncat {
                 }
                 data.Position = 0;
                 return data;
+            } catch (OperationCanceledException) {
+                data.Dispose();
+                if (cancel.IsCancellationRequested) throw;
+                throw new TimeoutException("Download timed out. Check your connection or use the verified ZIP beside Suncat.exe.");
             } catch {
                 data.Dispose();
+                cancel.ThrowIfCancellationRequested();
                 throw;
             }
         }

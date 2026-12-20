@@ -34,6 +34,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
     bundle(args.output, {
         'Suncat.exe': ROOT / 'cmake-build-suncat' / 'Suncat.exe',
+        'Suncat-Check.cmd': HERE / 'windows' / 'Suncat-Check.cmd',
         'Start here.txt': HERE / 'windows' / 'Start-here.txt',
         'LICENSE.txt': ROOT / 'LICENSE',
         'NOTICE.txt': ROOT / 'NOTICE',

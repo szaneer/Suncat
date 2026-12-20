@@ -51,14 +51,18 @@ namespace Suncat {
             if (table == null || table.Length < 4) return false;
             int count = BitConverter.ToInt32(table, 0);
             if (count < 0 || count > (table.Length - 4) / 24) return false;
+            bool found = false;
             for (int i = 0; i < count; i++) {
                 int offset = 4 + i * 24;
                 int local = table[offset + 8] * 256 + table[offset + 9];
                 uint ip = BitConverter.ToUInt32(table, offset + 4);
-                if (BitConverter.ToInt32(table, offset + 20) == pid && local == port &&
-                    ip == (loopback ? 0x0100007fu : 0u)) return true;
+                if (local != port) continue;
+                // Reject ambiguous ownership, even if one row belongs to our child.
+                if (found || BitConverter.ToInt32(table, offset + 20) != pid ||
+                    ip != (loopback ? 0x0100007fu : 0u)) return false;
+                found = true;
             }
-            return false;
+            return found;
         }
 
         /** @brief Read the host's local listeners without making requests to other machines. */
@@ -94,6 +98,11 @@ namespace Suncat {
                 finally { if (candidate != host) candidate.Dispose(); }
             }
             return false;
+        }
+
+        /** @brief Recheck socket ownership even when we still have a live process handle. */
+        internal bool DashboardReady() {
+            return FindRunning() && Ready(host, false);
         }
 
         /** @brief Launch a hidden console so Sunshine can restart itself using its own API. */
@@ -159,7 +168,7 @@ namespace Suncat {
          */
         private void Bootstrap(bool virtualScreen, bool account, Action<string> status, CancellationToken token) {
             status(virtualScreen ? "Finding Suncat Panel in Sunshine…" : "Starting local setup…");
-            using (Process probe = Launch("bind_address=127.0.0.1 system_tray=disabled dd_configuration_option=disabled")) {
+            using (Process probe = Launch(HostConfig.LaunchArguments(true, false))) {
                 try {
                     WaitReady(probe, true, token);
                     if (virtualScreen) {
@@ -183,6 +192,7 @@ namespace Suncat {
                     }
                     if (!account) {
                         status("Create the dashboard login in your browser. Check that the address is 127.0.0.1:48190.");
+                        if (!Ready(probe, true)) throw new InvalidOperationException("Local setup is no longer available. Start Suncat again.");
                         Browse(true);
                         while (!HostConfig.HasAccount(paths.State)) {
                             token.ThrowIfCancellationRequested();
@@ -216,7 +226,7 @@ namespace Suncat {
                     throw new InvalidOperationException("No dashboard account was found. Reopen Suncat to finish setup.");
                 status("Opening the Moonlight host…");
                 if (virtualScreen) HostConfig.CheckProfile(paths.HeadlessConfig);
-                host = Launch(virtualScreen ? "\"config\\headless.conf\"" : "");
+                host = Launch(HostConfig.LaunchArguments(false, virtualScreen));
                 // Once the real host is launched, closing the launcher must not interrupt a game.
                 WaitReady(host, false, CancellationToken.None);
             } catch {
