@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-@@CSS_SHA@@'; script-src 'sha256-@@JS_SHA@@'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta name="color-scheme" content="dark light">
+<title>Suncat · Latency lab</title>
+<link rel="icon" href="data:image/svg+xml;base64,@@ICON@@">
+<style>@@CSS@@</style>
+</head>
+<body>
+<header class="wrap top">
+  <div class="brand"><img src="data:image/svg+xml;base64,@@ICON@@" alt="">Suncat<span>Latency lab</span></div>
+  <nav aria-label="Experiments">
+    <button id="turnTab" aria-current="page" aria-controls="turn">Camera</button>
+    <button id="detailTab" aria-controls="detail">Upscaling</button>
+    <button id="measureTab" aria-controls="measure">Measure</button>
+  </nav>
+  <span class="saved"><i></i>Runs offline</span>
+</header>
+<main class="wrap">
+<section id="turn" aria-labelledby="cameraTitle">
+  <div class="intro">
+    <div><h1 id="cameraTitle">Camera response</h1>
+      <p>Compare the same delayed frame with and without a local preview of your turn.</p></div>
+    <button class="primary" id="play" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg><span>Play a turn</span></button>
+  </div>
+  <div class="screens">
+    <article>
+      <div class="scene" id="ordinary">
+        <canvas id="standard" width="864" height="504" aria-label="Simulated delayed game camera"></canvas>
+        <span class="chip">Standard</span><span class="sight"></span><span class="pulse"></span>
+      </div>
+      <div class="readout"><span>Mean camera error</span><strong id="normalValue">0.00°</strong></div>
+    </article>
+    <article>
+      <div class="scene" id="preview">
+        <canvas id="warped" width="864" height="504" aria-label="Same frame with bounded right-stick reprojection"></canvas>
+        <span class="chip bright"><i></i>Turn preview</span><span class="sight"></span><span class="pulse"></span>
+      </div>
+      <div class="readout"><span>Mean camera error</span><strong id="previewValue">0.00°</strong></div>
+    </article>
+  </div>
+  <div class="input-strip">
+    <label for="stick" class="turnlabel"><kbd>←</kbd><kbd>→</kbd> Turn</label>
+    <input type="range" id="stick" min="-100" max="100" step="1" value="0" aria-label="Right stick horizontal turn">
+    <span id="gamepad">Drag, use arrows or move the right stick</span>
+    <button class="soft" id="pulse">Test a flash</button>
+  </div>
+  <div class="status" id="status" role="status">The preview only moves the image. Both cameras receive a flash at the same time.</div>
+  <div class="panel">
+    <div class="route">
+      <label for="rtt">Round trip <output for="rtt" id="rttVal">60 ms</output></label>
+      <input id="rtt" type="range" min="0" max="180" value="60" step="1">
+      <button id="load" class="link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v4h16v-4 M12 15V3 M7 8l5-5 5 5"/></svg>Load route report</button>
+      <small>Modeled age <strong id="frameAge">76 ms</strong></small>
+      <input type="file" id="routeFile" accept=".txt,text/plain" hidden aria-label="Route report file">
+    </div>
+    <div>
+      <label for="response">Game camera</label>
+      <select id="response"><option value="match">Matched sensitivity</option><option value="slow">Slow with smoothing</option><option value="fast">Fast turn</option><option value="inverted">Reversed axis</option></select>
+      <small id="match">Stick and camera use the same curve.</small>
+    </div>
+    <div>
+      <fieldset><legend>Stream rate</legend>
+        <div class="segmented">
+          <label><input type="radio" name="fps" value="60" checked><span>60 fps</span></label>
+          <label><input type="radio" name="fps" value="120"><span>120 fps</span></label>
+        </div>
+      </fieldset>
+      <small id="hzHint">16.67 ms per source frame.</small>
+    </div>
+    <div>
+      <label for="tuning">Preview tuning</label>
+      <select id="tuning">
+        <option value="basic">Direct</option>
+        <option value="gentle">Gentle</option>
+        <option value="tuned">Ideal match</option>
+      </select>
+      <small id="preset">140°/s with no smoothing.</small>
+    </div>
+  </div>
+  <p id="routeNote" class="note" role="status"></p>
+  <details>
+    <summary>What the comparison measures</summary>
+    <div class="explainer">
+      <p>Play the same eight-second stick trace with different settings. Each number is the average angular difference between an ideal local view and a delayed view at 70% of the screen width during motion. It is a simulation. The browser’s refresh rate can limit what you see.</p>
+      <p>The preview integrates recent right-stick history, capped at 2.4° and 2.5% of image width per axis. The center and edges stay fixed. Try the reversed axis to see how a bad prediction pulls the scene the wrong way. A game’s own HUD can bend.</p>
+      <p>Direct assumes an immediate camera. Gentle reduces the sensitivity and models a camera that eases into the turn. Ideal match uses the simulator’s own speed, response curve and damping. Real games rarely supply these, and the preview cannot discover an inverted axis.</p>
+      <p>After a sweep, the lab counts corrected frames where the preview adds more than 0.05° of error. Small average errors can hide very noticeable pulls when stopping or changing direction.</p>
+      <p>Both views have the same network delay. Shooting, animation, physics, collisions and other players still come from the PC. The prototype never sends speculative commands. It has no depth or visibility data to reconstruct a newly revealed surface.</p>
+      <p>A route report sets the median Tailscale round trip. Small modeled jitter and occasional late frames are the same for both views. The extra 16 ms is an assumption. Actual capture, simulation, rendering and display time vary.</p>
+    </div>
+  </details>
+</section>
+<section id="detail" hidden aria-labelledby="detailTitle">
+  <div class="intro">
+    <div><h1 id="detailTitle">Single-frame upscaling</h1><p>Move the divider to compare two ways of reconstructing the same half-size image.</p></div>
+    <div class="segmented" id="scale">
+      <label><input type="radio" name="zoom" value="1" checked><span>Fit</span></label>
+      <label><input type="radio" name="zoom" value="2"><span>2×</span></label>
+      <label><input type="radio" name="zoom" value="4"><span>4×</span></label>
+    </div>
+  </div>
+  <div class="compare">
+    <canvas id="image" width="1280" height="720" aria-label="Comparison of ordinary and learned 2× upscaling"></canvas>
+    <span class="chip" id="leftChip">Bilinear</span><span class="chip bright"><i></i>Learned 2×</span>
+    <input id="reveal" type="range" min="0" max="100" value="50" step="1" aria-label="Compare upscalers">
+  </div>
+  <div class="panel imageInfo">
+    <div><label for="method">Compare with</label><select id="method"><option value="linear">Bilinear</option><option value="cubic">Bicubic</option><option value="source">Original scene</option></select></div>
+    <div class="age"><span id="methodName">Bilinear</span><strong id="baseScore">—</strong><small>Luma PSNR</small></div>
+    <div class="age"><span>Learned 2×</span><strong id="neuralScore">—</strong><small>Higher is better.</small></div>
+    <div class="age"><span>Future frames needed</span><strong>0</strong><small>GPU time still counts.</small></div>
+  </div>
+  <details open>
+    <summary>How it works</summary>
+    <div class="explainer">
+      <p>The original 1280 × 720 test scene is reduced to 640 × 360 in this browser. The 12-unit neural network predicts four brightness values per input pixel from its eight neighbors. Both reconstructions use the same bilinear color. No external models or frames are loaded.</p>
+      <p>Scores compare brightness with the original, before video compression. On a different set of 16 synthetic patterns compressed with HEVC at QP 26, the learned model scored 34.32 dB, compared with 32.72 dB for bilinear and 33.71 dB for bicubic.</p>
+      <p>This is an SDR image-quality experiment. Streaming fewer pixels may relieve a bottleneck, but the upscaler adds work on the client. No prediction can recover all missing detail. Measure frame time and responsiveness on the Deck before relying on it.</p>
+    </div>
+  </details>
+</section>
+<section id="measure" aria-labelledby="measureTitle" hidden>
+  <div class="intro">
+    <div><h1 id="measureTitle">Button to screen</h1>
+      <p>Open this file on the gaming PC, then stream its desktop to the Deck.</p></div>
+    <div class="measureTag"><i></i>Live input</div>
+  </div>
+  <div class="measurement">
+    <div class="testCard">
+      <button id="signal" type="button" aria-describedby="signalHelp">
+        <span class="halo"><span class="signalFace" id="signalFace">A</span></span>
+        <span class="keyHint" id="keyHint">Press A on the Deck</span>
+        <span class="counter" id="counter">0 presses</span>
+      </button>
+      <p id="signalHelp">Tap the target to focus it. Use the A button or press Space. Pause a second between presses.</p>
+      <p class="signalState" id="signalState">Waiting for a gamepad</p>
+    </div>
+    <div class="measureControl">
+      <div class="countHead">
+        <h2>Count video frames</h2>
+        <label for="phoneRate">Camera<select id="phoneRate">
+          <option value="60">60 fps</option><option value="120">120 fps</option>
+          <option value="240" selected>240 fps</option><option value="480">480 fps</option>
+          <option value="960">960 fps</option>
+        </select></label>
+      </div>
+      <p>Film your thumb and the screen together in slow motion. Subtract the frame when the button goes down from the first frame the ring lights up.</p>
+      <div class="measureRun">
+        <label for="runA">First run <span id="valueA">—</span></label>
+        <input id="runA" type="text" maxlength="1200" placeholder="e.g. 15, 16, 14, 17, 15" aria-describedby="noteA" autocomplete="off" spellcheck="false">
+        <small id="noteA">Enter one count per press, separated by spaces or commas.</small>
+      </div>
+      <div class="measureRun">
+        <label for="runB">Second run <span id="valueB">—</span></label>
+        <input id="runB" type="text" maxlength="1200" placeholder="Optional comparison" aria-describedby="noteB" autocomplete="off" spellcheck="false">
+        <small id="noteB">Keep the camera rate fixed and change one setting.</small>
+      </div>
+      <div class="outcome" role="status" id="comparison"></div>
+    </div>
+  </div>
+  <details open>
+    <summary>Get a useful comparison</summary>
+    <div class="explainer">
+      <p>Use your phone’s capture rate, even if the clip plays back at 30 fps. Count original frames in a frame viewer. Keep the button and ring close to the same horizontal line in the shot to reduce rolling shutter error.</p>
+      <p>Try the same display on two stream settings. Measure 20 presses per run for a first look at slower responses. Keep the route, browser, refresh rate, gamepad and TV Game Mode unchanged. Numbers stay in this tab.</p>
+      <p>The result includes input travel, network, browser, encoding, decoding and display. Your game can add its own delay. An unmapped gamepad, desktop emulation or a missing virtual controller driver can prevent A from reaching the PC.</p>
+    </div>
+  </details>
+</section>
+<noscript>This local simulation needs JavaScript enabled.</noscript>
+</main>
+<footer class="wrap">
+  <span>Suncat <span aria-hidden="true">/</span> Experimental preview</span>
+  <span id="privacyNote">Simulated scenes · No connection to your gaming PC</span>
+</footer>
+<script>@@JS@@</script>
+<!-- @@LICENSE@@ -->
+</body>
+</html>

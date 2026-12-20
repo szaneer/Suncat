@@ -12,7 +12,7 @@ chmod 700 "$XDG_RUNTIME_DIR"
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$PWD/run/dbus"
 export DISPLAY=:71 LANG=C.UTF-8
 dbus-daemon --session --address="$DBUS_SESSION_BUS_ADDRESS" --fork --nopidfile
-Xvfb :71 -nolisten tcp -screen 0 1280x800x24 >xvfb71.log 2>&1 &
+Xvfb :71 -nolisten tcp -screen 0 "${HOST_SCREEN:-1280x800}x24" >xvfb71.log 2>&1 &
 Xvfb :72 -nolisten tcp -screen 0 "${SCREEN:-1280x800}x24" >xvfb72.log 2>&1 &
 pulseaudio -D --exit-idle-time=-1 --log-target=file:$PWD/pulse.log
 pactl load-module module-null-sink sink_name=hostrate rate=48000 channels=2 >/dev/null

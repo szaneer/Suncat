@@ -36,6 +36,10 @@ The built-in LCD is 60 Hz SDR. On external displays, check the entire dock, cabl
 - Run `python3 suncat_route.py --save` on the client from the [wake folder](wake) at idle and again during a stream. Compare the path, median RTT, 95th percentile and missed probes. Look for [relays](https://tailscale.com/kb/1257/connection-types) and loaded latency. A prompt wake acknowledgement is not evidence that the stream is ready.
 - Enable the optional session report on a downloaded shortcut, play for at least a minute, then quit the stream. The script filters numerical Moonlight metrics into `~/Suncat/session-*.txt`. Read it under **Diagnostics** on the PC. This step requires transferring that file. No remote dashboard is needed. The browser does not upload reports.
 
+### Measure and experiment
+
+Open the [Latency Lab](experiments/README.md) for a phone-based button-to-screen test, camera simulations and learned upscaling. The measurement tab works with regular Moonlight. For an actual streaming experiment, [install the separate Lab client](experiments/README.md#try-a-real-stream-on-the-deck) on the Deck, pair it independently and open **Suncat Lab** in an SDR shortcut. Try one effect at a time. Check the performance report and use the ordinary client for HDR.
+
 ## Headless mode
 
 Stop Suncat, finish any Apollo stream and enable **Headless mode** if a compatible SudoVDA virtual display driver is already present. Start Suncat and check that **Suncat Panel** is the capture display. Suncat requests a separate monitor identifier and verifies its name and ID against the host probe. If the driver or monitor cannot be confirmed, use the physical screen. The launcher does not install, modify or uninstall display drivers.
@@ -71,6 +75,6 @@ Run Python in a virtual environment. If `chromium` is on PATH, the build uses it
 
 ## Verification and contributions
 
-Testing covers a real Linux Sunshine server, Moonlight Qt, software encoding and decoding, a browser exercising the dashboard, and a Mono check of the Windows installer against the original archive. Linux tests establish interoperability in a controlled environment. They cannot establish Windows startup, gamepad emulation, GPU throughput, actual HDR output, sleep recovery or end-to-end network performance. Validate each on hardware before leaving the PC unattended.
+The [test guide](tests/README.md) covers a real Linux Sunshine server, Moonlight Qt, software encoding and decoding, a browser exercising the dashboard, and a Mono check of the Windows installer against the original archive. Linux tests establish interoperability in a controlled environment. They cannot establish Windows startup, gamepad emulation, GPU throughput, actual HDR output, sleep recovery or end-to-end network performance. Validate each on hardware before leaving the PC unattended.
 
 Suncat is an independent GPLv3 fork. See [LICENSE](../LICENSE), [NOTICE](../NOTICE) and installed third-party license files. The original [Sunshine release](https://github.com/SunshineStream/Sunshine/tree/63d35f702ee9e362e43263742981836ec0710384) is the baseline. The work on this branch includes substantial AI assistance. For an upstream contribution, isolate one change on the current upstream default branch, adapt it to that version, review it fully, add regression coverage and follow the current [contribution policy](https://docs.lizardbyte.dev/latest/developers/contributing.html#ai-usage) and [agent instructions](https://github.com/SunshineStream/Sunshine/blob/master/AGENTS.md). Do not copy private logs into a report.

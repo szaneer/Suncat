@@ -8,6 +8,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import subprocess
@@ -81,6 +82,15 @@ def onboard(browser):
     print('First-run account created on the loopback host')
 
 
+def denied(prefix):
+    """@brief Verify the client's own application list can no longer be requested."""
+    result = subprocess.run(ENGINE + ['exec', LAB, 'bash', '-lc', 'source ./env; ' + prefix +
+                            'list 127.0.0.1:48189'], capture_output=True, timeout=20)
+    output = result.stdout + result.stderr
+    assert b'Desktop' not in output and result.returncode != 0, 'The revoked client still has access'
+    assert b'has not been paired' in output, 'Expected a pairing refusal, not a transport failure'
+
+
 def run(browser, transport):
     """@brief Perform real pairing, library changes, access control and persistence checks."""
     page = browser.new_page(viewport={'width': 1400, 'height': 960}, reduced_motion='reduce')
@@ -96,7 +106,7 @@ def run(browser, transport):
     expect(page.get_by_text('Waiting for a request')).to_be_visible()
     code = f'{secrets.randbelow(10000):04d}'
     tmp = command('mktemp -d').stdout.decode().strip()
-    assert tmp.startswith('/tmp/tmp.') and tmp.isascii()
+    assert re.fullmatch(r'/tmp/tmp\.[A-Za-z0-9]{10}', tmp)
     prefix = 'export XDG_CONFIG_HOME=' + tmp + '; ./squashfs-root/AppRun '
     name = 'Deck ' + secrets.token_hex(3)
     proc = subprocess.Popen(ENGINE + ['exec', LAB, 'bash', '-lc',
@@ -108,7 +118,9 @@ def run(browser, transport):
         button(page.get_by_role('dialog'), 'Pair device').click()
         expect(page.get_by_role('dialog')).to_have_count(0)
         expect(page.get_by_text(name, exact=True)).to_be_visible()
-        # Qt waits for acknowledgment of its successful pairing dialog.
+        # The host accepts the request just before Qt has persisted the server certificate.
+        command("for i in {1..50}; do grep -qF 'srvcert=@ByteArray(-----BEGIN' '" + tmp +
+                "/Moonlight Game Streaming Project/Moonlight.conf' 2>/dev/null && break; sleep .1; done")
         command("xdotool search --onlyvisible --class Moonlight windowfocus key Escape")
         try:
             proc.wait(timeout=7)
@@ -138,10 +150,16 @@ def run(browser, transport):
     button(item, 'Pause').click()
     button(page, 'Pause access').click()
     expect(button(item, 'Enable')).to_be_visible()
+    denied(prefix)
+    button(item, 'Enable').click()
+    button(page.get_by_role('dialog'), 'Enable').click()
+    expect(button(item, 'Pause')).to_be_visible()
+    assert b'Desktop' in command(prefix + 'list 127.0.0.1:48189 2>&1', timeout=15).stdout
     button(item, 'Unpair ' + name).click()
     button(page, 'Unpair').click()
     expect(item).to_have_count(0)
-    print('Access paused and client removed')
+    denied(prefix)
+    print('Access denied while paused, restored on enable and denied again after unpairing')
     button(page, 'Settings').click()
     cap = page.get_by_label('Bitrate limit')
     for value in ('55.5', '0'):
