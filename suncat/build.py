@@ -17,7 +17,7 @@ import sys
 from urllib.parse import urlparse
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
-from playwright.sync_api import sync_playwright
+import framework
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -59,6 +59,8 @@ def package():
 
 def artwork():
     """@brief Render the original vector scene and a multi-size native icon offline."""
+    from playwright.sync_api import sync_playwright
+
     def serve(route):
         """@brief Provide only compiled static resources to the local render."""
         url = urlparse(route.request.url)
@@ -127,9 +129,7 @@ def compiler_args(tests=False):
     args = ['-nologo', '-warnaserror+', '-langversion:5', '-platform:x64', '-optimize+',
             '-target:' + ('exe' if tests else 'winexe'), '-out:' + exe,
             '-win32icon:resources/suncat.ico']
-    for ref in ['System', 'System.Core', 'System.Drawing', 'System.Windows.Forms',
-                'System.Net.Http', 'System.Web.Extensions', 'System.IO.Compression']:
-        args.append('-r:' + ref + '.dll')
+    args.extend(framework.references())
     for filename in ['suncat.zip', 'banner.png', 'mark.png']:
         args.append('-resource:resources/' + filename + ',' + filename)
     args.extend('windows/' + p.name for p in sorted(WINDOWS.glob('*.cs')))
@@ -138,40 +138,63 @@ def compiler_args(tests=False):
     return args
 
 
-def prepare():
+def prepare(reuse_resources=False):
     """@brief Stage a self-contained native build directory for the chosen compiler."""
     RES.mkdir(exist_ok=True, parents=True)
-    package()
-    artwork()
+    if not reuse_resources:
+        package()
+        artwork()
+    framework.stage(OUT)
     for folder in ['windows', 'tests']:
         (OUT / folder).mkdir(exist_ok=True)
         for file in (HERE / folder).glob('*.cs'):
             shutil.copy2(file, OUT / folder / file.name)
     for tests, filename in [(False, 'build.rsp'), (True, 'tests.rsp')]:
         (OUT / filename).write_text('\n'.join(compiler_args(tests)) + '\n', encoding='utf-8')
+    check = ['-nologo', '-warnaserror+', '-langversion:5', '-out:FrameworkCheck.exe',
+             *framework.references(), '-r:Mono.Cecil.dll', 'tests/FrameworkCheck.cs']
+    (OUT / 'verify.rsp').write_text('\n'.join(check) + '\n', encoding='utf-8')
+
+
+def compile_staged(compiler, archive=None):
+    """@brief Require a metadata check of the launcher itself, even without the optional installer suite."""
+    receipt = OUT / 'Suncat.exe.net48.sha256'
+    receipt.unlink(missing_ok=True)
+    prefix = [] if os.name == 'nt' else ['mono']
+    programs = ['Suncat.exe']
+    specs = ['verify.rsp', 'build.rsp']
+    if archive:
+        programs.append('Suncat.Tests.exe')
+        specs.append('tests.rsp')
+    for spec in specs:
+        # csc requires -noconfig on the command line, outside the response file.
+        subprocess.run([compiler, '-noconfig', '@' + spec], check=True, cwd=OUT)
+    digest = hashlib.sha256((OUT / 'Suncat.exe').read_bytes()).hexdigest()
+    subprocess.run(prefix + [str(OUT / 'FrameworkCheck.exe'), *programs], cwd=OUT, check=True)
+    if archive:
+        subprocess.run(prefix + [str(OUT / 'Suncat.Tests.exe'), str(archive.resolve())], cwd=OUT, check=True)
+    receipt.write_text(digest + '\n', encoding='ascii')
+    print('Suncat.exe SHA-256', digest)
 
 
 def main():
     """@brief Build resources locally, optionally compiling on Windows or Mono."""
     parser = argparse.ArgumentParser()
-    parser.add_argument('--resources-only', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--resources-only', action='store_true')
+    mode.add_argument('--reuse-resources', action='store_true', help='Use previously rendered resources for an isolated compiler.')
     parser.add_argument('--compiler', default=shutil.which('mcs') if os.name != 'nt' else
                         os.path.join(os.environ.get('WINDIR', r'C:\Windows'), 'Microsoft.NET',
                                      'Framework64', 'v4.0.30319', 'csc.exe'))
     parser.add_argument('--test-archive', type=Path, help='Run the portable installer suite using a verified upstream ZIP.')
     args = parser.parse_args()
-    prepare()
-    print('Resources written to', RES)
+    prepare(args.reuse_resources)
+    print('Resources in', RES)
     if args.resources_only:
         return
     if not args.compiler:
         sys.exit('Install mcs or specify --compiler for a .NET Framework C# compiler.')
-    subprocess.run([args.compiler, '@build.rsp'], check=True, cwd=OUT)
-    print('Suncat.exe SHA-256', hashlib.sha256((OUT / 'Suncat.exe').read_bytes()).hexdigest())
-    if args.test_archive:
-        subprocess.run([args.compiler, '@tests.rsp'], check=True, cwd=OUT)
-        prefix = [] if os.name == 'nt' else ['mono']
-        subprocess.run(prefix + [str(OUT / 'Suncat.Tests.exe'), str(args.test_archive.resolve())], cwd=OUT, check=True)
+    compile_staged(args.compiler, args.test_archive)
 
 
 if __name__ == '__main__':

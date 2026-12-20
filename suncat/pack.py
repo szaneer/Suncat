@@ -13,10 +13,15 @@ ROOT = HERE.parent
 
 def bundle(destination, files):
     """@brief Assemble only named deliverables. No saved configs, keys or test logs are eligible."""
+    launcher = files['Suncat.exe']
+    data_exe = launcher.read_bytes()
+    receipt = launcher.with_suffix('.exe.net48.sha256')
+    if not receipt.is_file() or receipt.read_text(encoding='ascii').strip() != sha256(data_exe).hexdigest():
+        raise ValueError('Rebuild with suncat/build.py to verify this launcher against .NET Framework 4.8.')
     destination.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(destination, 'w') as output:
         for name, item in sorted(files.items()):
-            data = item.read_bytes()
+            data = data_exe if name == 'Suncat.exe' else item.read_bytes()
             if name.endswith(('.txt', '.cmd')):
                 data = data.replace(b'\r\n', b'\n').replace(b'\n', b'\r\n')
             entry = ZipInfo(name, (2026, 1, 1, 0, 0, 0))

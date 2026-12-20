@@ -85,7 +85,7 @@ To build it locally, install the Node dependencies below, then run `python3 sunc
 
 ## Build from source
 
-Use the `suncat` branch, Node 24 with npm, Python 3.11+ and Playwright for Python with Chromium. On Windows use the standard .NET Framework 4.x x64 compiler. On Linux the Windows launcher can be cross-built with Mono. Compiling the launcher does not build the native Sunshine server. The regular Sunshine build is separate and requires the upstream submodules.
+Use the `suncat` branch, Node 24 with npm, Python 3.11+ and Playwright for Python with Chromium. On Windows use the standard .NET Framework 4.x x64 compiler. On Linux use Mono with mcs. Both builds use the same [pinned Microsoft .NET Framework 4.8 reference assemblies](framework.py). The build downloads these and Mono.Cecil from NuGet once and verifies them on every build. These dependencies stay in the build directory. Compiling the launcher does not build the native Sunshine server. The regular Sunshine build is separate and requires the upstream submodules.
 
 ```sh
 git clone --branch suncat https://github.com/szaneer/Suncat.git

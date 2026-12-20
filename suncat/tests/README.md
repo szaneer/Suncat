@@ -24,6 +24,21 @@ The dashboard browser uses [sample Windows data](ui.py) and a local-only test tr
 
 ## Launcher and network permissions
 
+### Windows compatibility
+
+Run `python3 suncat/build.py` before packaging. Both Microsoft csc and Mono mcs use `-noconfig`, `-nostdlib+` and explicit Microsoft reference assemblies for .NET Framework 4.8. The [build dependency list](../framework.py) includes the expected size and SHA-256 of each NuGet package. For offline compilation, populate `cmake-build-suncat/packages/` with the original files.
+
+- [Microsoft.NETFramework.ReferenceAssemblies.net48 1.0.3](https://www.nuget.org/packages/Microsoft.NETFramework.ReferenceAssemblies.net48/1.0.3) supplies the eight reference assemblies.
+- [Mono.Cecil 0.11.6](https://www.nuget.org/packages/Mono.Cecil/0.11.6) reads executable metadata during the build.
+
+[FrameworkCheck](FrameworkCheck.cs) inspects the compiled launcher, checking assembly identities, types and member references against the Windows files. It also checks the optional installer test executable. This catches calls that would pass runtime tests on Mono alone. In 0.1.0 those included `TrimEnd(char)`, parameterless `TrimStart()` and `TrimEnd()`, and `Split(char, StringSplitOptions)`. None of these are available in .NET Framework 4.8. To inspect an older file without launching it on Linux, run `mono cmake-build-suncat/FrameworkCheck.exe path/to/old/Suncat.exe` after the build. Expect a nonzero exit code for 0.1.0.
+
+The build records the checked EXE's SHA-256 in `cmake-build-suncat/Suncat.exe.net48.sha256`. Packaging checks those bytes again. This prevents accidentally packaging a stale executable. The local digest is not a signature. Neither the validator nor either NuGet package is distributed with the app.
+
+To separate web rendering from an isolated compiler, run `python3 suncat/build.py --resources-only` on the rendering machine. Copy the `resources/` and `packages/` subdirectories of `cmake-build-suncat/` to the same location in an identical checkout. Run `python3 suncat/build.py --reuse-resources` there, optionally with `--test-archive`. Use the ordinary build whenever the dashboard or its dependencies change.
+
+### Installation and networking
+
 Use the [Windows build prerequisites](../README.md#build-from-source) or Mono with WinForms, Xvfb, libgdiplus and PowerShell on Linux. Obtain the unchanged [Sunshine Windows x64 lite archive](https://github.com/SunshineStream/Sunshine/releases/download/v2026.914.233613/Sunshine-Windows-AMD64-lite.zip). Its pinned SHA-256 is `233008e46f4c0e501a586cbfd6c4fd4a4c0d414a0b5fc7f13c070eb92ec3824b`. Use the original filename. Run the following after building the dashboard.
 
 ```sh
