@@ -2,9 +2,9 @@
 
 **Start here with the regular [Moonlight Qt](https://github.com/moonlight-stream/moonlight-qt/releases/tag/v6.2.0) client.** The Windows preview adds a portable launcher, dashboard, Steam Deck shortcuts and optional network rules to a pinned build of [Sunshine](https://github.com/SunshineStream/Sunshine/releases/tag/v2026.914.233613). The audio, video, input and connection protocols are Sunshine's. You can keep Apollo installed.
 
-[Watch the 69-second setup](screens/onboarding.mp4) · [Watch WireGuard setup](screens/wireguard.mp4) · [Network guide](windows/Networking.md)
+[Watch the 69-second setup](screens/onboarding.mp4) · [Watch WireGuard setup](screens/wireguard.mp4) · [Network guide](windows/Networking.md) · [Check a download](#verify-the-preview)
 
-The recordings show the launcher and dashboard with simulated installs, accounts and devices. The Windows authorization prompts are omitted.
+The recordings show the launcher and dashboard with simulated installs, accounts and devices. The Windows authorization prompts are omitted. The [offline setup guide](#offline-setup-guide) puts both recordings in one file and can pause at each step.
 
 ## First stream
 
@@ -54,6 +54,26 @@ The headless profile asks Sunshine to make this panel primary during a session, 
 - The optional firewall rules target this copy of Sunshine, TCP 48184/48189/48210 and UDP 48198/48199/48200 on selected interfaces. They exclude the management port 48190. Existing rules and third-party firewalls can change effective access.
 - To remove Suncat's rules, turn off home streaming and both VPN options and apply. Manage installed VPNs separately. Stop the host and close the launcher. Back up any needed config and pairings privately before removing the portable folder. There is no Suncat background service.
 - This preview uses the pinned upstream binary. Review [upstream security advisories](https://github.com/SunshineStream/Sunshine/security/advisories) and recheck version, archive, executable and library digests together before updating. An asset digest checks file identity. It does not prove that the software is free of defects.
+
+## Verify the preview
+
+The [checksums](SHA256SUMS) identify specific preview files. The Windows ZIP and matching source archive were built from [2d8fd94](https://github.com/szaneer/Suncat/tree/2d8fd940c72f81a0591da269d0deabd8d8b489bb). Later guide and Lab commits are separate from the Windows executable. The Lab source bundle includes its own copy of the pinned module sources and build instructions. File checksums are useful for identifying downloads. They do not replace code signing or guarantee that a build is safe. The Windows preview and Lab Flatpak are both unsigned.
+
+From PowerShell in the download folder run
+
+```powershell
+Get-FileHash -Algorithm SHA256 -LiteralPath .\Suncat-Windows.zip
+```
+
+Compare every character with the corresponding line in the [repository copy](https://github.com/szaneer/Suncat/blob/suncat/suncat/SHA256SUMS). Letter case is immaterial. On Linux use `sha256sum Suncat-Lab.flatpak`. If a value differs or a security warning blocks the app, stop and check the source.
+
+## Offline setup guide
+
+Open `Suncat-Setup-Guide.html` in a browser with H.264 support. Choose **Full setup** or **WireGuard**. Turn on **Pause after each step** to follow along. Use the chapter list or select a line in the transcript to replay that moment. The guide only plays the preview. It cannot configure your PC or join a network.
+
+![Suncat setup player with chapter controls and optional pauses](screens/guide.png)
+
+To build it locally, install the Node dependencies below, then run `python3 suncat/walkthrough/build.py`. The single HTML file in `cmake-build-suncat` includes both MP4s and their transcripts. See [the source](walkthrough) and [playback tests](tests/guide_ui.py).
 
 ## Build from source
 

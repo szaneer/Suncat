@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'; img-src data:; font-src data:; media-src data:; style-src 'sha256-@@STYLE@@'; script-src 'sha256-@@SCRIPT@@'">
+<meta name="color-scheme" content="dark light">
+<title>Suncat · Setup guide</title>
+<link rel="icon" href="data:image/svg+xml;base64,@@ICON@@">
+<style>@@CSS@@</style>
+</head>
+<body>
+<header class="wrap">
+  <div class="brand"><img src="data:image/svg+xml;base64,@@ICON@@" alt="">Suncat<span>Setup guide</span></div>
+  <nav aria-label="Recording">
+    <button id="full" aria-pressed="true">Full setup</button>
+    <button id="wire" aria-pressed="false">WireGuard</button>
+  </nav>
+  <span class="privacy"><i></i> Offline</span>
+</header>
+<main class="wrap">
+  <div class="intro">
+    <div>
+      <h1 id="title">Set up your gaming PC</h1>
+      <p id="subtitle">Windows 11 to Steam Deck · Includes Tailscale and Moonlight pairing</p>
+    </div>
+    <label class="mode"><input type="checkbox" id="stepMode"><span aria-hidden="true"></span>Pause after each step</label>
+  </div>
+  <div class="layout">
+    <div class="viewer">
+      <div class="player" id="player" role="group" aria-label="Setup video">
+        <div class="media">
+          <video id="video" muted preload="auto" playsinline disablepictureinpicture aria-label="Silent recording with on-screen captions" aria-describedby="disclosure" src="data:video/mp4;base64,@@ONBOARDING@@" data-wire="data:video/mp4;base64,@@WIREGUARD@@"></video>
+          <p id="failure" hidden>Video playback needs a browser with H.264 support. You can still read the steps and transcript.</p>
+        </div>
+        <div class="controls">
+          <button id="toggle" aria-label="Play" title="Play">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path id="glyph" d="M6 4v16l14-8z"/></svg>
+          </button>
+          <span id="time">0:00</span>
+          <input aria-label="Video progress" id="seek" type="range" min="0" max="68.92" step="0.01" value="0">
+          <span id="duration">1:09</span>
+          <select id="speed" aria-label="Playback speed" title="Playback speed">
+            <option value=".5">0.5×</option><option value=".75">0.75×</option><option value="1" selected>1×</option>
+            <option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option>
+          </select>
+          <button id="expand" aria-label="Full screen" title="Full screen">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="note">
+        <div class="noteHead">
+          <h2 id="chapterTitle" aria-live="polite">Prepare the PC</h2>
+          <div class="arrows">
+            <button id="back" aria-label="Previous step" title="Previous step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l-6 6 6 6"/></svg></button>
+            <button id="next" aria-label="Next step" title="Next step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6l6 6-6 6"/></svg></button>
+          </div>
+        </div>
+        <p id="instruction"></p>
+        <button id="resumeSetup" hidden>Continue to local login <span aria-hidden="true">→</span></button>
+      </div>
+    </div>
+    <aside aria-labelledby="stepsTitle">
+      <div class="listHead"><h2 id="stepsTitle">Steps</h2><span id="position"></span></div>
+      <ol id="chapters"></ol>
+      <p id="disclosure">Preview of the real interface with simulated installs, sign-in and devices. Windows prompts are omitted. Watching makes no changes to your PC.</p>
+    </aside>
+  </div>
+  <noscript>Open this guide in a browser with JavaScript enabled to use playback controls.</noscript>
+  <details>
+    <summary>Transcript</summary>
+    <ol id="transcript"></ol>
+  </details>
+</main>
+<footer class="wrap"><span>Suncat <span aria-hidden="true">/</span> Windows preview</span><span>Keep your passwords, keys and PINs private.</span></footer>
+<script>@@JS@@</script>
+<!-- @@LICENSE@@ -->
+</body>
+</html>

@@ -13,10 +13,14 @@ npm run suncat:build
 python3 -m pip install playwright==1.62.0
 python3 -m playwright install chromium
 SUNCAT_A11Y=1 python3 suncat/tests/ui.py
+python3 suncat/walkthrough/build.py
+python3 suncat/tests/guide_ui.py
 python3 -m unittest discover -s suncat/tests -p 'test_*.py'
 ```
 
-The browser uses [sample Windows data](ui.py) and a local-only test transport. It checks onboarding, managed and unmanaged configuration, routes, pairing, devices, library, launcher downloads, session reports and layouts. The extra accessibility pass runs automated axe rules on selected views. This only covers a subset of accessibility requirements. The client packaging tests check the pinned manifest digest, isolated identity, resource selection, rejected revisions and patch rollback. The wake tests use synthetic peer data and mocked network calls. They cannot prove that a particular Ethernet adapter will wake.
+The playback test requires Chromium with H.264 support. It supplies the single guide document from memory with networking blocked, seeks using both chapter lists and transcripts, and plays through each automatic pause and both final frames.
+
+The dashboard browser uses [sample Windows data](ui.py) and a local-only test transport. It checks onboarding, managed and unmanaged configuration, routes, pairing, devices, library, launcher downloads, session reports and layouts. The extra accessibility pass runs automated axe rules on selected views. This only covers a subset of accessibility requirements. The client packaging tests check the pinned manifest digest, isolated identity, resource selection, rejected revisions and patch rollback. The wake tests use synthetic peer data and mocked network calls. They cannot prove that a particular Ethernet adapter will wake.
 
 ## Launcher and network permissions
 
