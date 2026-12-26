@@ -307,8 +307,8 @@ namespace Suncat {
         /** @brief Run in a new local test directory. No game, application or credentials are needed. */
         [STAThread]
         public static void Main(string[] argv) {
-            if (argv.Length == 4 && argv[0] == "--upgrade-from-original") {
-                UpgradeFromOriginal(argv[1], argv[2], argv[3]);
+            if (argv.Length == 4 && (argv[0] == "--upgrade-from-original" || argv[0] == "--upgrade-preview")) {
+                UpgradeFromOriginal(argv[1], argv[2], argv[3], argv[0] == "--upgrade-preview");
                 return;
             }
             if (argv.Length == 3 && argv[0] == "--signed") {

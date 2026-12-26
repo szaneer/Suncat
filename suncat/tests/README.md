@@ -21,6 +21,8 @@ Use each previous updater as a compatibility fixture and pass the new record and
     mono Suncat.Tests.exe --upgrade-from-original 0.2.0/Suncat.exe 0.2.2/manifest.txt 0.2.2/Suncat.exe
     mono Suncat.Tests.exe --upgrade-from-original 0.2.1/Suncat.exe 0.2.2/manifest.txt 0.2.2/Suncat.exe
 
+For the [two screens in the upgrade guide](../windows/Updates.md#after-the-first-upgrade), run the same commands with `xvfb-run -a mono` and replace `--upgrade-from-original` with `--upgrade-preview`. Use an isolated container with its own Xvfb. This opens the pinned older launcher's actual Windows Forms update panel under Mono. It checks the offered version, disabled repair while running, disabled duplicate download and restart guidance around the same offline staging test. The resulting PNG files contain only test UI. Windows Attachment Services, network transfer, launch and WebView2 are outside that fixture.
+
 ### Moving an existing 0.1.2 profile
 
 [WindowsMigration.cs](WindowsMigration.cs) is a standalone regression check for this upgrade. Use the original launchers matching [SHA256SUMS](../SHA256SUMS) and the official Sunshine 2026.914.233613 lite ZIP. Inside an unprivileged Linux Mono container started with `--network none`, run the following from a disposable build directory.

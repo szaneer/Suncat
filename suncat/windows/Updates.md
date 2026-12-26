@@ -14,6 +14,12 @@ Version 0.2.2 keeps the built-in dashboard open while Windows asks for your Sunc
 
 Versions 0.2.0 and 0.2.1 can stage this update directly. It includes the read-only display, signal and gamepad checks from 0.2.1. There is no change to the Sunshine version, Windows display driver, controller driver, access rules or account format.
 
+| 1. Check for 0.2.2 and choose Update | 2. Finish playing before you restart |
+| --- | --- |
+| ![Version 0.2.0 with an offer to update to 0.2.2](../screens/update-offer.png) | ![Version 0.2.2 is ready for the next launch](../screens/update-ready.png) |
+
+These examples use the released 0.2.0 launcher with the signed 0.2.2 package in a test profile. Windows may show its own security prompt. **Repair host** is a separate operation and is unnecessary for this update.
+
 - **Check for updates when Suncat opens** checks a signed metadata record of up to 2 KiB at GitHub. Disable it for manual checks. GitHub receives normal HTTPS request information including your IP address and the Suncat version. There are no device identifiers, account details, game names or session data in the request. No check is scheduled when the launcher is closed.
 - **Check now** retries the same read. An offline check leaves your installation usable.
 - **Update** is the only action that fetches a newer launcher. Windows Attachment Services reviews the staged file. A valid signature, length and file hash are required before any launch. The package stays under the current user's updates folder. Nothing stops a game or releases a virtual display.
