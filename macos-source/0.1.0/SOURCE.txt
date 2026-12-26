@@ -1,0 +1,5 @@
+Suncat for Mac 0.1.0 (source preview)
+https://github.com/szaneer/Suncat/tree/a9a9197944fd49bf7f824b44b650cacc128a454c/suncat/macos
+https://github.com/szaneer/Suncat/blob/a9a9197944fd49bf7f824b44b650cacc128a454c/suncat/macos/README.md
+The ZIP contains the files in suncat/macos at this revision. The build script downloads and verifies pinned sources and macOS dependencies. No app binary is included.
+The test session video uses a Linux Qt desktop with a disposable host. The code is hidden.
