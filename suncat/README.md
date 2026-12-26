@@ -47,6 +47,10 @@ The built-in LCD is 60 Hz SDR. On external displays, check the entire dock, cabl
 
 ### Play away
 
+[Download Suncat Connect](https://raw.githubusercontent.com/szaneer/Suncat/suncat-releases/connect/0.2.1/Suncat-Connect.zip) · [Helper guide](wake/Readme.txt) · [Checksums](SHA256SUMS)
+
+Check the gaming PC without sending a wake packet. From the extracted folder, run `perl Wake.command --status` on a Mac or `python3 suncat_wake.py --status gaming-pc` with the actual Tailscale computer name on SteamOS. If the PC replies but Suncat does not, check the host and authorized device in Windows. If neither answers, sleep and a broken connection are both possible. Use `--check` with the [wake instructions](wake/Readme.txt) to check first and wake if needed. These tools run on demand.
+
 - Use a direct peer-to-peer Tailscale path when possible. Do not forward router ports. You do not need to route internet traffic through the apartment or home exit node. At home, the ordinary LAN address avoids the tunnel. Merely running Tailscale will generally have little effect when playing locally.
 - Keep the gaming PC signed in with Suncat running before it sleeps. Wake-on-LAN cannot launch apps or sign you in after a reboot. Do not enable automatic login. A locked desktop, UAC secure desktop or a driver that resets during resume can require local intervention. Test sleep, wake, unlock and a full stream using a second network before relying on it.
 - Wake requests sent from another network need an awake peer on the PC's LAN. Your existing exit node can serve as that peer if it supports Tailscale wake requests, stays awake and is on the same broadcast network. See the [Mac and SteamOS wake instructions](wake/Readme.txt).

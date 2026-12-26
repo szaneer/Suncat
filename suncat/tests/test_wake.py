@@ -13,9 +13,12 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 WAKE = Path(__file__).resolve().parents[1] / 'wake'
+sys.path.insert(0, str(WAKE.parent))
 sys.path.insert(0, str(WAKE))
+import pack  # noqa: E402
 import suncat_wake as wake  # noqa: E402
 import suncat_route as route  # noqa: E402
 
@@ -47,6 +50,22 @@ def trace():
 
 class WakeTests(unittest.TestCase):
     """@brief Block all network access except the explicitly mocked device endpoints."""
+
+    def test_connection_zip(self):
+        """@brief Build twice and check that only portable, reviewed files were exported."""
+        with tempfile.TemporaryDirectory() as td, redirect_stdout(StringIO()):
+            path = Path(td, 'tools.zip')
+            pack.connect_bundle(path)
+            contents = path.read_bytes()
+            pack.connect_bundle(path)
+            self.assertEqual(contents, path.read_bytes())
+            with ZipFile(path) as archive:
+                self.assertEqual(set(archive.namelist()), {'Wake.command', 'suncat_wake.py', 'suncat_route.py',
+                                                           'Readme.txt', 'LICENSE.txt', 'NOTICE.txt'})
+                for name in ('Wake.command','suncat_wake.py','suncat_route.py'):
+                    info = archive.getinfo(name)
+                    self.assertEqual(info.external_attr >> 16, 0o100755)
+                    self.assertEqual(archive.read(name), (WAKE/name).read_text().encode('utf-8'))
 
     def test_packet(self):
         """@brief Exactly one 102-byte magic packet goes to the LAN broadcast endpoint."""
