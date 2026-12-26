@@ -122,7 +122,7 @@ The [test image](lab/Dockerfile) uses the pinned Debian x86-64 Sunshine release 
 docker build --target media -t suncat-media:local suncat/tests/lab
 docker run --rm -d --network none --name suncat-lab \
   --env HOST_SCREEN=640x400 --env SCREEN=640x400 suncat-media:local
-docker exec suncat-lab bash -lc 'for i in {1..100}; do curl --silent -kf https://127.0.0.1:48190/welcome >/dev/null && exit 0; sleep .2; done; exit 1'
+docker exec suncat-lab bash -lc 'for i in {1..100}; do test -s .config/sunshine/credentials/cacert.pem && { : </dev/tcp/127.0.0.1/48190; } 2>/dev/null && exit 0; sleep .2; done; exit 1'
 FIRST_RUN=1 python3 suncat/tests/live.py
 docker exec suncat-lab bash -lc 'source ./env && python3 pair.py'
 docker exec --env RESPONSE=1 suncat-lab bash check.sh 640x400 60 6000 H.264
@@ -132,9 +132,9 @@ docker exec --env RESPONSE=1 --env PACED=1 suncat-lab bash check.sh 640x400 60 6
 docker stop suncat-lab
 ```
 
-The readiness probe uses the disposable host's self-signed certificate. Use this isolated rig only. Stop the test container when done, including after a failure. No open TCP port or inbound firewall exception is needed on your own machine.
+The readiness probe waits for the disposable host to create a certificate and listen on loopback. Use this isolated rig only. Stop the test container when done, including after a failure. No open TCP port or inbound firewall exception is needed on your own machine.
 
-[The browser test](live.py) checks the network mode before copying files, creates a temporary account, pairs a real client, alters and restores the game list, checks client-side visibility, confirms the client is refused while paused, restores access, revokes pairing, checks refusal again and verifies settings. A [loopback bridge](loopback_bridge.py) relays browser requests over Docker's standard streams. [The next pairing](lab/pair.py) checks access in a separate client process.
+[The browser test](live.py) checks the network mode before copying files, creates a temporary account, pairs a real client, alters and restores the game list, checks client-side visibility, confirms the client is refused while paused, restores access, revokes pairing, checks refusal again and verifies settings. A [loopback bridge](loopback_bridge.py) relays browser requests over Docker's standard streams. It verifies the TLS connection against the certificate in the test profile and checks the exact leaf before sending the synthetic login. Before pairing, it checks two unauthenticated requests followed by a signed-in request on both the dashboard and pairing URLs. Each path must return two HTTP 401 Basic challenges and then a 200 HTML response. This checks the server side of the login sequence. WebView2 event ordering and the native dialog still require Windows. [The next pairing](lab/pair.py) checks access in a separate client process.
 
 [The stream check](lab/check.sh) uses separate Xvfb displays and PulseAudio sinks. [Media validation](lab/validate.py) checks the decoded 1 kHz signal on the client sink, compares host and client images, checks motion and sends a pointer event back to the host. [Response measurement](lab/response.py) times a relative XTest event on the client, a change in the host pointer and a high-contrast patch returned by the streamed display. It uses one monotonic clock, varying inter-press intervals, four warmups, 64 measured transitions and nearest-rank P95. A timeout fails the trial. The X11 polls, host patch drawing and software renderer cost time. The test omits a real game, physical display, controller polling, scanout, WAN and VPN.
 
@@ -198,7 +198,7 @@ This is a separate disposable client with a virtual SDL gamepad. It must never b
 docker build --target development -t suncat-development:local suncat/tests/lab
 docker run --rm -d --network none --name suncat-lab \
   --env HOST_SCREEN=640x400 --env SCREEN=1280x800 suncat-development:local
-docker exec suncat-lab bash -lc 'for i in {1..100}; do curl --silent -kf https://127.0.0.1:48190/welcome >/dev/null && exit 0; sleep .2; done; exit 1'
+docker exec suncat-lab bash -lc 'for i in {1..100}; do test -s .config/sunshine/credentials/cacert.pem && { : </dev/tcp/127.0.0.1/48190; } 2>/dev/null && exit 0; sleep .2; done; exit 1'
 FIRST_RUN=1 python3 suncat/tests/live.py
 docker exec suncat-lab bash -lc 'source ./env && python3 pair.py && mkdir qt'
 tar -C cmake-build-moonlight-source --exclude=.git -cf - . | docker exec -i -w /home/tester/qt suncat-lab tar -xf -

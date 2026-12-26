@@ -183,5 +183,7 @@ if __name__ == '__main__':
         with playwright.chromium.launch(executable_path=shutil.which('chromium'), headless=True) as browser:
             if os.environ.get('FIRST_RUN') == '1':
                 onboard(browser)
+            subprocess.run(ENGINE + ['exec', LAB, 'python3', 'loopback_bridge.py', '--check-login'],
+                           check=True, timeout=45)
             with bridge() as transport:
                 run(browser, transport)
