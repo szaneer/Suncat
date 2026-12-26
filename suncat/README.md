@@ -1,10 +1,12 @@
 # Suncat for Windows
 
-[**Download Suncat 0.2.1 for Windows x64**](https://raw.githubusercontent.com/szaneer/Suncat/suncat-releases/windows-x64/0.2.1/Suncat.exe) · [ZIP with local diagnostics](https://raw.githubusercontent.com/szaneer/Suncat/suncat-releases/windows-x64/0.2.1/Suncat-Windows.zip) · [Checksums](SHA256SUMS) · [Updates and repair](windows/Updates.md)
+[**Download Suncat 0.2.2 for Windows x64**](https://raw.githubusercontent.com/szaneer/Suncat/suncat-releases/windows-x64/0.2.2/Suncat.exe) · [ZIP with local diagnostics](https://raw.githubusercontent.com/szaneer/Suncat/suncat-releases/windows-x64/0.2.2/Suncat-Windows.zip) · [Checksums](SHA256SUMS) · [Updates and repair](windows/Updates.md)
 
-**On 0.2.0?** Choose **Check now**, then **Update**. Finish your stream, stop the host, exit Suncat and reopen your existing launcher. Verify **Suncat 0.2.1** in the title bar. The new version adds [source display and gamepad diagnostics](screens/source-display.png) without installing drivers or changing the Windows display. The screenshot uses sample data.
+**On 0.2.0 or 0.2.1?** Open **Updates & repair** or the version button. Choose **Check now**, then **Update to 0.2.2**. Finish playing, stop the host, exit Suncat and reopen the same launcher. Verify **Suncat 0.2.2** in the title bar. If a previously opened browser tab works, leave it open until you have verified the built-in dashboard.
 
-**Already using 0.1.x?** Finish playing, stop the host and exit the old launcher. Keep your existing installation and open the new copy as your regular Windows user. Check for **Suncat 0.2.1** in the title bar. It keeps your login, pairings and settings. The Windows EXE is a preview without an Authenticode publisher signature. Keep Windows security enabled. For remote upgrades, keep a working way back into the PC.
+**Stuck on “You’re signed out”?** Version 0.2.2 keeps the built-in dashboard open while WebView2 prompts for your Suncat account. If you dismiss the prompt, choose **Sign in again**. The update also includes [source display and gamepad diagnostics](screens/source-display.png) without changing the Windows display or installing drivers. The screenshot uses sample data.
+
+**Already using 0.1.x?** Finish playing, stop the host and exit the old launcher. Keep your existing installation and open the new copy as your regular Windows user. Check for **Suncat 0.2.2** in the title bar. It keeps your login, pairings and settings. The Windows EXE is a preview without an Authenticode publisher signature. Keep Windows security enabled. For remote upgrades, keep a working way back into the PC.
 
 **Start here with the regular [Moonlight Qt](https://github.com/moonlight-stream/moonlight-qt/releases/tag/v6.2.0) client.** The Windows preview adds a portable launcher, dashboard, Steam Deck shortcuts and optional network rules to a pinned build of [Sunshine](https://github.com/SunshineStream/Sunshine/releases/tag/v2026.914.233613). The audio, video, input and connection protocols are Sunshine's. You can keep Apollo installed.
 
@@ -99,18 +101,18 @@ The headless profile asks Sunshine to make this panel primary during a session, 
 
 ## Verify the preview
 
-The [checksums](SHA256SUMS) identify specific preview files. Preview 0.2.1 targets Microsoft's .NET Framework 4.8 APIs. The [matching 0.2.1 source record](https://github.com/szaneer/Suncat/blob/suncat-releases/windows-x64/0.2.1/SOURCE.txt) links to source that includes the [compatibility check](tests/README.md#windows-compatibility). The Lab source bundle includes its own copy of the pinned module sources and build instructions. File checksums are useful for identifying downloads. They do not replace code signing or guarantee that a build is safe. The Windows preview has a signed update record and no Authenticode publisher signature. The Lab Flatpak is unsigned.
+The [checksums](SHA256SUMS) identify specific preview files. Preview 0.2.2 targets Microsoft's .NET Framework 4.8 APIs. The [matching 0.2.2 source record](https://github.com/szaneer/Suncat/blob/suncat-releases/windows-x64/0.2.2/SOURCE.txt) links to source that includes the [compatibility check](tests/README.md#windows-compatibility). The Lab source bundle includes its own copy of the pinned module sources and build instructions. File checksums are useful for identifying downloads. They do not replace code signing or guarantee that a build is safe. The Windows preview has a signed update record and no Authenticode publisher signature. The Lab Flatpak is unsigned.
 
-The standalone `Suncat-0.2.1.exe` is identical to `Suncat.exe` inside the ZIP. In PowerShell, open the download folder and run the command for your file. Adjust the filename to match the download.
+The standalone `Suncat-0.2.2.exe` is identical to `Suncat.exe` inside the ZIP. In PowerShell, open the download folder and run the command for your file. Adjust the filename to match the download.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\Suncat-0.2.1.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath .\Suncat-0.2.2.exe
 ```
 
 For the complete Windows ZIP, use
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\Suncat-Windows-0.2.1.zip
+Get-FileHash -Algorithm SHA256 -LiteralPath .\Suncat-Windows-0.2.2.zip
 ```
 
 Compare every character with the corresponding line in the [repository copy](https://github.com/szaneer/Suncat/blob/suncat/suncat/SHA256SUMS). Letter case is immaterial. On Linux use `sha256sum Suncat-Lab.flatpak`. If a value differs or a security warning blocks the app, stop and check the source.

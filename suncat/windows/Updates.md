@@ -2,7 +2,7 @@
 
 ## Moving from 0.1.x
 
-Get the [0.2.1 package](https://github.com/szaneer/Suncat/tree/suncat-releases/windows-x64/0.2.1). These portable launchers do not have an Authenticode publisher signature. Check the [SHA-256 list](../SHA256SUMS) independently and keep SmartScreen, Defender and your firewall enabled. The update record has its own signature for Suncat's updater. That signature does not establish a Windows publisher identity.
+Get the [0.2.2 package](https://github.com/szaneer/Suncat/tree/suncat-releases/windows-x64/0.2.2). These portable launchers do not have an Authenticode publisher signature. Check the [SHA-256 list](../SHA256SUMS) independently and keep SmartScreen, Defender and your firewall enabled. The update record has its own signature for Suncat's updater. That signature does not establish a Windows publisher identity.
 
 Wait for everyone to finish playing. Have another way back in if you're remote. Stop Suncat from the current launcher, exit it and open the new copy as your usual Windows user. Reopening a second copy while the first is running brings the existing window forward. Check the version in the title. Keep the same folder under %LOCALAPPDATA%\Suncat. It holds the host, local credentials, settings and paired devices. The launcher does not modify Apollo.
 
