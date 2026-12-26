@@ -1,0 +1,4 @@
+Suncat 0.2.1 for Windows x64
+https://github.com/szaneer/Suncat/tree/c53775abc1a262c122267fa4fc0fe4cdb614b6ba
+https://github.com/szaneer/Suncat/archive/c53775abc1a262c122267fa4fc0fe4cdb614b6ba.zip
+https://github.com/szaneer/Suncat/blob/c53775abc1a262c122267fa4fc0fe4cdb614b6ba/suncat/README.md
