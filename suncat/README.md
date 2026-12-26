@@ -10,6 +10,8 @@
 
 [Watch the 69-second setup](screens/onboarding.mp4) · [Watch WireGuard setup](screens/wireguard.mp4) · [Network guide](windows/Networking.md) · [Check a download](#verify-the-preview)
 
+**Using a Mac?** Use the PC’s own private address followed by **:48189** in Moonlight. For developers, the separate [Suncat for Mac preview](https://github.com/szaneer/Suncat/tree/suncat-mac/suncat/macos) has a [source package](https://github.com/szaneer/Suncat/tree/suncat-releases/macos-source/0.1.0) and [42-second walkthrough](https://raw.githubusercontent.com/szaneer/Suncat/suncat-mac/suncat/screens/mac-preview.mp4). It needs an Apple silicon build and uses its own pairing. The recording shows the shared Qt interface on an isolated Linux desktop.
+
 These earlier recordings show the launcher and dashboard with simulated installs, accounts and devices. The Windows authorization prompts are omitted. The [offline setup guide](#offline-setup-guide) puts both recordings in one file and can pause at each step.
 
 ## First stream

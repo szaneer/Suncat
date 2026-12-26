@@ -3,6 +3,7 @@
   <h1>Suncat</h1>
   <p>A Windows game streaming host for Moonlight, built on Sunshine.</p>
   <a href="suncat/README.md">Get started</a> ·
+  <a href="https://github.com/szaneer/Suncat/tree/suncat-mac/suncat/macos">Mac client preview</a> ·
   <a href="suncat/screens/onboarding.mp4">Watch setup</a> ·
   <a href="suncat/README.md#offline-setup-guide">Offline walkthrough</a> ·
   <a href="suncat/windows/Networking.md">Remote play</a> ·

@@ -10,6 +10,17 @@ After signing, use the original 0.2.0 executable as a compatibility fixture and 
 
     mono Suncat.Tests.exe --upgrade-from-original 0.2.0/Suncat.exe stable.txt 0.2.1/Suncat.exe
 
+### Moving an existing 0.1.2 profile
+
+[WindowsMigration.cs](WindowsMigration.cs) is a standalone regression check for this upgrade. Use the original launchers matching [SHA256SUMS](../SHA256SUMS) and the official Sunshine 2026.914.233613 lite ZIP. Inside an unprivileged Linux Mono container started with `--network none`, run the following from a disposable build directory.
+
+```sh
+mcs -warnaserror -out:CheckMigration.exe WindowsMigration.cs
+mono CheckMigration.exe Suncat-0.1.2.exe Suncat-0.2.0.exe Suncat-0.2.1.exe Sunshine-Windows-AMD64-lite.zip
+```
+
+The test hashes each launcher before loading its package code. It installs the pinned host archive into a new temporary directory, adds a synthetic account with three device records and exercises upgrades, repeat launches and rollback. It compares all credential and configuration files, host binary, application list and saved network options. It checks that the expected dashboard returns and setup stays complete. It never starts Sunshine or opens a real Windows profile. Windows protection, WebView2, prompts, network rules, display capture and live reconnection need separate tests on Windows.
+
 ## Changes in 0.2.0
 
 Tests cover the signed manifest and disabled update check, failed downloads, Windows policy rejection, tampered records and images, upgrade while busy, startup rollback, loss of a public certificate, exact local origin checks, two Tailscale peers and restoration of distributed files while preserving private settings. The Python signer tests use ephemeral keys. See the [release guide](../windows/Updates.md). Run the [loopback TLS test](dashboard_tls.py) in the same isolated container as the test executable, with Python 3 and OpenSSL installed.
