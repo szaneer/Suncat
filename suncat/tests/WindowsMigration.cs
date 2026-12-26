@@ -19,6 +19,7 @@ namespace Suncat.Tests {
         private const string BaseHash = "1e3666b7cd95395949c2a93e68e4229e97d3df8b27f0a3c2cae3499ae85c1864"; ///< 0.1.2
         private const string FirstHash = "d311199242024f9bb96e3e9853a23a666a5c05c3074aab0d9e851f922cd46c7f"; ///< 0.2.0
         private const string NextHash = "8bbcd5d9f1271baf1fdb9fc6038087396f1b3ebbaa6878b644df651bb3cb90b4"; ///< 0.2.1
+        private const string LoginHash = "0f9d0153918f297fb20c7f4fbe61a5af13c9ab74d550d5b52630d9f54553f27a"; ///< 0.2.2
 
         /** @brief Fail immediately on a mismatch. Never log file contents. */
         private static void Check(bool valid, string message) {
@@ -99,7 +100,7 @@ namespace Suncat.Tests {
         }
 
         /** @brief Install once, then alternate released dashboards while enforcing exact data preservation. */
-        private static void Exercise(string archive, Assembly original, Assembly first, Assembly next) {
+        private static void Exercise(string archive, Assembly original, Assembly first, Assembly next, Assembly login) {
             string root = Path.Combine(Path.GetTempPath(), "Suncat-migration-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
             try {
@@ -107,7 +108,8 @@ namespace Suncat.Tests {
                 Populate(root, original);
                 var baseline = Snapshot(root);
                 var dashboards = new Dictionary<Assembly, string>();
-                foreach (var version in new[] { original, first, original, next, next, first, next, original }) {
+                var sequence = new[] { original, first, login, login, first, next, login, original, login, next, next, original };
+                foreach (var version in sequence) {
                     Prepare(version, root, Path.Combine(root, "no-download"), false);
                     var after = Snapshot(root);
                     Check(baseline.Count == after.Count && baseline.All(kv => after.ContainsKey(kv.Key) && after[kv.Key] == kv.Value),
@@ -117,20 +119,22 @@ namespace Suncat.Tests {
                     if (dashboards.ContainsKey(version)) Check(dashboards[version] == entry, "Rollback did not restore the entry page.");
                     dashboards[version] = entry;
                 }
-                Check(dashboards.Values.Distinct().Count() == 3, "The three dashboards were not distinct.");
-                Console.WriteLine("First setup, 8 reopens, upgrades and rollbacks passed. " + baseline.Count +
+                Check(dashboards[next] == dashboards[login], "The launcher-only hotfix changed the web entry page.");
+                Check(dashboards.Values.Distinct().Count() == 3, "An earlier dashboard was not restored.");
+                Console.WriteLine("First setup, " + sequence.Length + " reopens, upgrades and rollbacks passed. " + baseline.Count +
                     " host and account files were identical. No network, GUI, firewall operations or running host.");
             } finally { Directory.Delete(root, true); }
         }
 
         /** @brief Refuse a native host, networked machine, missing archive or unexpected binary before testing. */
         public static void Main(string[] args) {
-            Check(args.Length == 4, "Expected 0.1.2, 0.2.0, 0.2.1 and the upstream Sunshine ZIP.");
+            Check(args.Length == 5, "Expected 0.1.2, 0.2.0, 0.2.1, 0.2.2 and the upstream Sunshine ZIP.");
             Check(Environment.OSVersion.Platform == PlatformID.Unix && File.Exists("/.dockerenv") &&
                 Directory.GetDirectories("/sys/class/net").Select(Path.GetFileName).SequenceEqual(new[] { "lo" }),
                 "Use an isolated Linux Docker fixture with --network none.");
-            Check(File.Exists(args[3]) && Path.GetFileName(args[3]) == Archive, "Supply the exact Windows lite ZIP.");
-            Exercise(Path.GetDirectoryName(Path.GetFullPath(args[3])), Load(args[0], BaseHash), Load(args[1], FirstHash), Load(args[2], NextHash));
+            Check(File.Exists(args[4]) && Path.GetFileName(args[4]) == Archive, "Supply the exact Windows lite ZIP.");
+            Exercise(Path.GetDirectoryName(Path.GetFullPath(args[4])), Load(args[0], BaseHash), Load(args[1], FirstHash),
+                Load(args[2], NextHash), Load(args[3], LoginHash));
         }
     }
 }
