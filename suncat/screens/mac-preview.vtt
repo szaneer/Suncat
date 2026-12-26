@@ -1,0 +1,31 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.900
+Connect · Use your gaming PC’s private address. Suncat adds the streaming port.
+
+00:00:04.900 --> 00:00:07.700
+Connect · This Linux Qt demo connects to an isolated test PC.
+
+00:00:07.700 --> 00:00:10.625
+Pair · Choose Pair device on the PC card.
+
+00:00:10.625 --> 00:00:14.790
+Pair · Enter the code on your gaming PC. We’ve hidden it here.
+
+00:00:14.790 --> 00:00:17.550
+Pair · Ready means the client can open the library.
+
+00:00:17.550 --> 00:00:21.650
+Wake · Wake from home or use an awake Tailscale device on the PC’s LAN.
+
+00:00:21.650 --> 00:00:26.600
+Quality · Choose a preset your display and network can handle.
+
+00:00:26.600 --> 00:00:31.650
+Quality · Try 1440p at 24 Mbps. Enable statistics to check delivered frames.
+
+00:00:31.650 --> 00:00:35.200
+Settings · Fine-tune the display, audio and controls in Settings.
+
+00:00:35.200 --> 00:00:41.960
+Play · Open the library and choose Desktop or a game to stream.

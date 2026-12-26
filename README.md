@@ -1,31 +1,26 @@
 <div align="center">
-  <img src="src_assets/common/assets/web/suncat/mark.svg" width="72" alt="">
-  <h1>Suncat</h1>
-  <p>A Windows game streaming host for Moonlight, built on Sunshine.</p>
-  <a href="suncat/README.md">Get started</a> ·
-  <a href="suncat/screens/onboarding.mp4">Watch setup</a> ·
-  <a href="suncat/README.md#offline-setup-guide">Offline walkthrough</a> ·
-  <a href="suncat/windows/Networking.md">Remote play</a> ·
-  <a href="suncat/wake/Readme.txt">Wake</a> ·
-  <a href="suncat/experiments/README.md">Latency Lab</a> ·
-  <a href="suncat/README.md#build-from-source">Build from source</a>
+  <img src="suncat/macos/client/res/mark.png" width="72" alt="">
+  <h1>Suncat for Mac</h1>
+  <p>An Apple silicon game streaming client for Suncat and Sunshine.</p>
+  <a href="suncat/macos/README.md">Build and connect</a> ·
+  <a href="https://raw.githubusercontent.com/szaneer/Suncat/suncat-mac/suncat/screens/mac-preview.mp4">Watch the setup</a> ·
+  <a href="suncat/screens/mac-preview.vtt">Transcript</a> ·
+  <a href="https://github.com/szaneer/Suncat/tree/suncat/suncat">Windows host</a>
 </div>
 
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="suncat/screens/dashboard-light.png">
-  <img src="suncat/screens/dashboard.png" alt="Suncat dashboard with pairing, capture information and three Steam Deck shortcuts. Sample data.">
-</picture>
+![The client’s first connection screen, with a private PC address field and the Suncat streaming port](suncat/screens/mac-connect.png)
 
-**Preview for Windows 11 x64.** Install a portable host, pair a Moonlight device, then pick a shortcut for the handheld, a 4K TV or a 120 Hz display. Keep your existing Apollo install and its pairings separate. The dashboard runs on the gaming PC.
+**Version 0.1.0 is a source preview.** The [Mac folder](suncat/macos) contains the build script, client changes and tests. Suncat builds on Moonlight Qt 6.2.0 and keeps your Moonlight identity separate. This branch shares the Windows fork’s history. Use [suncat](https://github.com/szaneer/Suncat/tree/suncat) for the current host.
 
-- Stream through [Sunshine v2026.914.233613](https://github.com/SunshineStream/Sunshine/releases/tag/v2026.914.233613) using its existing GameStream protocol and encoders. The launcher verifies the pinned Windows release, then installs Suncat's local dashboard.
-- Choose private Ethernet, one Tailscale device, one WireGuard peer, or a combination. The launcher can install the official Windows VPN apps. They keep your credentials and keys. Administration stays on the host PC, with UPnP disabled.
-- Use a physical display or try a temporary display with an **existing** compatible SudoVDA driver. No drivers are bundled.
-- Test the ordinary Moonlight client first. The [setup guide](suncat/README.md) distinguishes tested software paths from targets such as NVENC, headless HDR and 120 Hz that still need a hardware test.
+1. Enter the Windows PC’s own LAN or Tailscale address. Suncat adds **48189**. Use **47989** only for a standard Sunshine host.
+2. Select **Pair device**. Confirm the request on the PC. Keep the one-time code private.
+3. Open the library, choose a quality setting and start **Desktop** or a game. For remote play, start at 1080p60 and adjust after checking the statistics.
 
-**Measure your setup** with the [offline Latency Lab](suncat/experiments/README.md#measure-with-a-phone). Compare two streams using a phone, try a simulated camera turn and inspect a learned 2× upscaler. The optional [Suncat Lab client](suncat/experiments/README.md#try-a-real-stream-on-the-deck) brings both SDR experiments to a separate build of Moonlight. [Read the measurements and limits](suncat/experiments/README.md#evidence-and-limits).
+![The stream quality sheet with four presets, a bitrate slider, low latency, HDR availability and statistics](suncat/screens/mac-quality.png)
 
-This is an independent GPLv3 fork. The `suncat` branch contains the work here. The [setup walkthrough](suncat/screens/onboarding.mp4) and [WireGuard clip](suncat/screens/wireguard.mp4) use simulated installs, logins and devices. Keep real network addresses, keys, settings, session logs and pairing codes private.
+The screenshots and [42-second video](suncat/screens/mac-preview.mp4) show the real Qt interface on an isolated Linux test desktop. The code is masked. Apple silicon, VideoToolbox, the login Keychain and macOS permissions still need a native test. Use [Moonlight](https://github.com/moonlight-stream/moonlight-qt/releases) for regular play while testing this developer preview.
+
+Suncat is an independent GPLv3 project. See [source and attribution](suncat/macos/README.md#license-and-attribution).
 
 <details>
 <summary>Upstream Sunshine README and project credits</summary>

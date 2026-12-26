@@ -1,0 +1,2149 @@
+diff --git a/app/Info.plist b/app/Info.plist
+index 24980b7..8277950 100644
+--- a/app/Info.plist
++++ b/app/Info.plist
+@@ -5,15 +5,15 @@
+ 	<key>GCSupportsGameMode</key>
+ 	<true/>
+ 	<key>CFBundleExecutable</key>
+-	<string>Moonlight</string>
++	<string>Suncat</string>
+ 	<key>LSSupportsGameMode</key>
+ 	<true/>
+ 	<key>CFBundleGetInfoString</key>
+ 	<string>Stream games and other applications from another PC</string>
+ 	<key>CFBundleIconFile</key>
+-	<string>moonlight</string>
++	<string>suncat</string>
+ 	<key>CFBundleIdentifier</key>
+-	<string>com.moonlight-stream.Moonlight</string>
++	<string>io.github.szaneer.Suncat</string>
+ 	<key>NSHighResolutionCapable</key>
+ 	<true/>
+ 	<key>CFBundlePackageType</key>
+@@ -37,11 +37,11 @@
+ 	<true/>
+ 	<key>NSAppTransportSecurity</key>
+ 	<dict>
+-		<key>NSAllowsArbitraryLoads</key>
++		<key>NSAllowsLocalNetworking</key>
+ 		<true/>
+ 	</dict>
+ 	<key>NSLocalNetworkUsageDescription</key>
+-	<string>Moonlight uses the local network to connect to your gaming PC for streaming.</string>
++	<string>Suncat connects to your gaming PC to pair, stream video and sound, and send controls.</string>
+ 	<key>NSBonjourServices</key>
+ 	<array>
+ 		<string>_nvstream._tcp</string>
+@@ -51,7 +51,7 @@
+ 	<key>CFBundleShortVersionString</key>
+ 	<string>VERSION</string>
+ 	<key>CFBundleDisplayName</key>
+-	<string>Moonlight</string>
++	<string>Suncat</string>
+     <key>LSApplicationCategoryType</key>
+ 	<string>public.app-category.games</string>
+ </dict>
+diff --git a/app/app.pro b/app/app.pro
+index 1c0661b..1ddb38a 100644
+--- a/app/app.pro
++++ b/app/app.pro
+@@ -1,11 +1,13 @@
+ QT += core quick network quickcontrols2 svg
+ CONFIG += c++17
++SOURCES += backend/suncatwake.cpp
++HEADERS += backend/suncatwake.h
+
+ unix:!macx {
+-    TARGET = moonlight
++    TARGET = suncat
+ } else {
+     # On macOS, this is the name displayed in the global menu bar
+-    TARGET = Moonlight
++    TARGET = Suncat
+ }
+
+ include(../globaldefs.pri)
+@@ -158,9 +160,12 @@ win32:!winrt {
+ macx {
+     !disable-prebuilts {
+         LIBS += -lssl.3 -lcrypto.3 -lavcodec.63 -lavutil.61 -lswscale.10 -lopus.0 -lSDL2 -lSDL2_ttf -lplacebo
+-        CONFIG += discord-rpc libplacebo
++        CONFIG += libplacebo
+     }
+
++    SOURCES += backend/suncatkeychain.cpp
++    HEADERS += backend/suncatkeychain.h
++    LIBS += -framework Security -framework CoreFoundation
+     LIBS += -lobjc -framework VideoToolbox -framework AVFoundation -framework CoreVideo -framework CoreGraphics -framework CoreMedia -framework AppKit -framework Metal -framework QuartzCore
+     CONFIG += ffmpeg
+ }
+@@ -560,7 +565,7 @@ macx {
+
+     QMAKE_INFO_PLIST = $$OUT_PWD/Info.plist
+
+-    APP_BUNDLE_RESOURCES.files = moonlight.icns
++    APP_BUNDLE_RESOURCES.files = suncat.icns
+     APP_BUNDLE_RESOURCES.path = Contents/Resources
+
+     APP_BUNDLE_PLIST.files = $$OUT_PWD/Info.plist
+diff --git a/app/backend/computermanager.cpp b/app/backend/computermanager.cpp
+index 96177da..aaa3ecd 100644
+--- a/app/backend/computermanager.cpp
++++ b/app/backend/computermanager.cpp
+@@ -185,8 +185,7 @@ ComputerManager::ComputerManager(StreamingPreferences* prefs)
+     }
+     settings.endArray();
+
+-    // Fetch latest compatibility data asynchronously
+-    m_CompatFetcher.start();
++    // Use bundled compatibility defaults without a startup request.
+
+     // Start the delayed flush thread to handle saveHosts() calls
+     m_DelayedFlushThread = new DelayedFlushThread(this);
+@@ -622,7 +621,10 @@ private:
+                break;
+            }
+         } catch (const GfeHttpResponseException& e) {
+-            emit pairingCompleted(m_Computer, tr("GeForce Experience returned error: %1").arg(e.toQString()));
++            const QString message = QString::fromUtf8(e.getStatusMessage());
++            emit pairingCompleted(m_Computer, message == "Pairing request cancelled by operator"
++                ? tr("The PC declined this request. Choose Pair device to try again.")
++                : tr("The PC couldn’t complete pairing. %1").arg(e.toQString().left(200)));
+         } catch (const QtNetworkReplyException& e) {
+             emit pairingCompleted(m_Computer, e.toQString());
+         }
+@@ -852,6 +854,15 @@ private:
+             return;
+         }
+
++        // Discovery is only a routing hint. Refuse an unexpected service before saving a PC or starting pairing.
++        const auto identifier = NvHTTP::getXmlString(serverInfo, "uniqueid");
++        if (identifier.trimmed().isEmpty() || identifier.size() > 128 ||
++                (m_Address.port() == 48189 && (http.httpsPort() != 48184 ||
++                 NvHTTP::getXmlString(serverInfo, "ExternalPort") != "48189"))) {
++            if (!m_Mdns) emit computerAddCompleted(false, false);
++            return;
++        }
++
+         // Create initial newComputer using HTTP serverinfo with no pinned cert
+         NvComputer* newComputer = new NvComputer(http, serverInfo);
+         http.setTrueUid(!newComputer->isNvidiaServerSoftware);
+@@ -871,6 +882,12 @@ private:
+             Q_ASSERT(http.httpsPort() != 0);
+             serverInfo = fetchServerInfo(http);
+             if (serverInfo.isEmpty()) {
++                delete newComputer;
++                return;
++            }
++            if (NvHTTP::getXmlString(serverInfo, "uniqueid") != identifier) {
++                if (!m_Mdns) emit computerAddCompleted(false, false);
++                delete newComputer;
+                 return;
+             }
+
+@@ -888,18 +905,6 @@ private:
+                 newComputer->localAddress = m_Address;
+             }
+
+-            // Get the WAN IP address using STUN if we're on mDNS over IPv4
+-            if (QHostAddress(newComputer->localAddress.address()).protocol() == QAbstractSocket::IPv4Protocol) {
+-                quint32 addr;
+-                int err = LiFindExternalAddressIP4("stun.moonlight-stream.org", 3478, &addr);
+-                if (err == 0) {
+-                    newComputer->setRemoteAddress(QHostAddress(qFromBigEndian(addr)));
+-                }
+-                else {
+-                    qWarning() << "STUN failed to get WAN address:" << err;
+-                }
+-            }
+-
+             if (!m_MdnsIpv6Address.isNull()) {
+                 Q_ASSERT(QHostAddress(m_MdnsIpv6Address.address()).protocol() == QAbstractSocket::IPv6Protocol);
+                 newComputer->ipv6Address = m_MdnsIpv6Address;
+@@ -909,12 +914,6 @@ private:
+             newComputer->manualAddress = m_Address;
+         }
+
+-        QHostAddress hostAddress(m_Address.address());
+-        bool addressIsSiteLocalV4 =
+-                hostAddress.isInSubnet(QHostAddress("10.0.0.0"), 8) ||
+-                hostAddress.isInSubnet(QHostAddress("172.16.0.0"), 12) ||
+-                hostAddress.isInSubnet(QHostAddress("192.168.0.0"), 16);
+-
+         {
+             // Check if this PC already exists using opportunistic read lock
+             m_ComputerManager->m_Lock.lockForRead();
+@@ -963,19 +962,6 @@ private:
+                 // Drop the lock before notifying
+                 m_ComputerManager->m_Lock.unlock();
+
+-                // If this wasn't added via mDNS but it is a RFC 1918 IPv4 address and not a VPN,
+-                // go ahead and do the STUN request now to populate an external address.
+-                if (!m_Mdns && addressIsSiteLocalV4 && newComputer->getActiveAddressReachability() != NvComputer::RI_VPN) {
+-                    quint32 addr;
+-                    int err = LiFindExternalAddressIP4("stun.moonlight-stream.org", 3478, &addr);
+-                    if (err == 0) {
+-                        newComputer->setRemoteAddress(QHostAddress(qFromBigEndian(addr)));
+-                    }
+-                    else {
+-                        qWarning() << "STUN failed to get WAN address:" << err;
+-                    }
+-                }
+-
+                 // For non-mDNS clients, let them know it succeeded
+                 if (!m_Mdns) {
+                     emit computerAddCompleted(true, false);
+diff --git a/app/backend/identitymanager.cpp b/app/backend/identitymanager.cpp
+index 943a88e..d156266 100644
+--- a/app/backend/identitymanager.cpp
++++ b/app/backend/identitymanager.cpp
+@@ -1,4 +1,8 @@
+ #include "identitymanager.h"
++#include <stdexcept>
++#ifdef Q_OS_DARWIN
++#include "suncatkeychain.h"
++#endif
+ #include "utils.h"
+
+ #include <QDebug>
+@@ -100,16 +104,27 @@ void IdentityManager::createCredentials(QSettings& settings)
+         qFatal("Newly generated private key is unreadable");
+     }
+
++#ifdef Q_OS_DARWIN
++    Q_UNUSED(settings);
++    SuncatKeychain::add(m_CachedPemCert, m_CachedPrivateKey);
++#else
+     settings.setValue(SER_CERT, m_CachedPemCert);
+     settings.setValue(SER_KEY, m_CachedPrivateKey);
+-
+-    qInfo() << "Wrote new identity credentials to settings";
++#endif
+ }
+
+ IdentityManager::IdentityManager()
+ {
+     QSettings settings;
+
++#ifdef Q_OS_DARWIN
++    if (!SuncatKeychain::read(m_CachedPemCert, m_CachedPrivateKey)) {
++        createCredentials(settings);
++    }
++    else if (getSslCertificate().isNull() || getSslKey().isNull()) {
++        throw std::runtime_error("The pairing identity in Keychain is unreadable. Suncat left it unchanged.");
++    }
++#else
+     m_CachedPemCert = settings.value(SER_CERT).toByteArray();
+     m_CachedPrivateKey = settings.value(SER_KEY).toByteArray();
+
+@@ -126,7 +141,8 @@ IdentityManager::IdentityManager()
+         createCredentials(settings);
+     }
+
+-    // We should have valid credentials now. If not, we're screwed
++#endif
++    // Never continue without a valid local client identity.
+     if (getSslCertificate().isNull()) {
+         qFatal("Certificate is unreadable");
+     }
+@@ -136,17 +152,14 @@ IdentityManager::IdentityManager()
+
+     // Load the unique ID from settings
+     m_CachedUniqueId = settings.value(SER_UNIQUEID).toString();
+-    if (!m_CachedUniqueId.isEmpty()) {
+-        qInfo() << "Loaded unique ID from settings:" << m_CachedUniqueId;
+-    }
+-    else {
++    if (m_CachedUniqueId.isEmpty()) {
+         // Generate a new unique ID in base 16
+         uint64_t uid;
+-        RAND_bytes(reinterpret_cast<unsigned char*>(&uid), sizeof(uid));
++        if (RAND_bytes(reinterpret_cast<unsigned char*>(&uid), sizeof(uid)) != 1) {
++            throw std::runtime_error("Could not generate a new Suncat client ID.");
++        }
+         m_CachedUniqueId = QString::number(uid, 16);
+
+-        qInfo() << "Generated new unique ID:" << m_CachedUniqueId;
+-
+         settings.setValue(SER_UNIQUEID, m_CachedUniqueId);
+     }
+ }
+@@ -172,6 +185,9 @@ IdentityManager::getSslKey()
+
+         EVP_PKEY* pk = PEM_read_bio_PrivateKey(bio, nullptr, nullptr, nullptr);
+         BIO_free(bio);
++        if (!pk) {
++            return {};
++        }
+
+         bio = BIO_new(BIO_s_mem());
+         THROW_BAD_ALLOC_IF_NULL(bio);
+diff --git a/app/backend/nvcomputer.cpp b/app/backend/nvcomputer.cpp
+index 60f06e0..b199283 100644
+--- a/app/backend/nvcomputer.cpp
++++ b/app/backend/nvcomputer.cpp
+@@ -487,12 +487,16 @@ QVector<NvAddress> NvComputer::uniqueAddresses() const
+     QReadLocker readLocker(&lock);
+     QVector<NvAddress> uniqueAddressList;
+
+-    // Start with addresses correctly ordered
++    // Explicit connections stay on the chosen route. In particular, never try
++    // a self-reported LAN address before the manually selected Tailscale host.
++    if (!manualAddress.isNull()) {
++        return {manualAddress};
++    }
++
++    // Local discovery is opt-in. Do not fall back to advertised Internet endpoints.
+     uniqueAddressList.append(activeAddress);
+     uniqueAddressList.append(localAddress);
+-    uniqueAddressList.append(remoteAddress);
+     uniqueAddressList.append(ipv6Address);
+-    uniqueAddressList.append(manualAddress);
+
+     // Prune duplicates (always giving precedence to the first)
+     for (int i = 0; i < uniqueAddressList.count(); i++) {
+diff --git a/app/backend/nvhttp.cpp b/app/backend/nvhttp.cpp
+index f447b4f..f4b0f10 100644
+--- a/app/backend/nvhttp.cpp
++++ b/app/backend/nvhttp.cpp
+@@ -237,7 +237,7 @@ NvHTTP::startApp(QString verb,
+                                    LiGetLaunchUrlQueryParameters(),
+                                    LAUNCH_TIMEOUT_MS);
+
+-    qInfo() << "Launch response:" << response;
++    qInfo() << "Launch response received";
+
+     // Throws if the request failed
+     verifyResponseStatus(response);
+@@ -254,7 +254,7 @@ NvHTTP::quitApp()
+                                    nullptr,
+                                    QUIT_TIMEOUT_MS);
+
+-    qInfo() << "Quit response:" << response;
++    qInfo() << "Quit response received";
+
+     // Throws if the request failed
+     verifyResponseStatus(response);
+@@ -498,6 +498,7 @@ NvHTTP::openConnection(QUrl baseUrl,
+                  ((arguments != nullptr) ? ("&" + arguments) : ""));
+
+     QNetworkRequest request(url);
++    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+
+     // Add our client certificate
+     request.setSslConfiguration(IdentityManager::get()->getSslConfig());
+@@ -517,6 +518,15 @@ NvHTTP::openConnection(QUrl baseUrl,
+     auto sslErrorsConnection = connect(m_Nam, &QNetworkAccessManager::sslErrors, this, &NvHTTP::handleSslErrors);
+     QNetworkReply* reply = m_Nam->get(request);
+
++    // A CA-valid replacement still must match the host certificate saved during pairing.
++    if (url.scheme() == "https") {
++        connect(reply, &QNetworkReply::encrypted, this, [reply, expected = m_ServerCert]() {
++            if (expected.isNull() || reply->sslConfiguration().peerCertificate() != expected) {
++                reply->abort();
++            }
++        });
++    }
++
+     // Run the request with a timeout if requested
+     QEventLoop loop;
+     connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+@@ -525,7 +535,7 @@ NvHTTP::openConnection(QUrl baseUrl,
+         QTimer::singleShot(timeoutMs, &loop, &QEventLoop::quit);
+     }
+     if (logLevel >= NvLogLevel::NVLL_VERBOSE) {
+-        qInfo() << "Executing request:" << url.toString();
++        qInfo() << "Executing request:" << command;
+     }
+     loop.exec(QEventLoop::ExcludeUserInputEvents);
+
+@@ -533,7 +543,7 @@ NvHTTP::openConnection(QUrl baseUrl,
+     if (!reply->isFinished())
+     {
+         if (logLevel >= NvLogLevel::NVLL_ERROR) {
+-            qWarning() << "Aborting timed out request for" << url.toString();
++            qWarning() << "Aborting timed out request for" << command;
+         }
+         reply->abort();
+     }
+@@ -544,6 +554,16 @@ NvHTTP::openConnection(QUrl baseUrl,
+ #endif
+     disconnect(sslErrorsConnection);
+
++    if (reply->attribute(QNetworkRequest::RedirectionTargetAttribute).isValid()) {
++        delete reply;
++        throw GfeHttpResponseException(400, "Unexpected redirect from streaming host");
++    }
++    if (url.scheme() == "https" && reply->error() == QNetworkReply::NoError &&
++            (m_ServerCert.isNull() || reply->sslConfiguration().peerCertificate() != m_ServerCert)) {
++        delete reply;
++        throw GfeHttpResponseException(403, "Check the saved PC identity before reconnecting");
++    }
++
+     // Handle error
+     if (reply->error() != QNetworkReply::NoError)
+     {
+@@ -552,9 +572,8 @@ NvHTTP::openConnection(QUrl baseUrl,
+         }
+
+         if (reply->error() == QNetworkReply::SslHandshakeFailedError) {
+-            // This will trigger falling back to HTTP for the serverinfo query
+-            // then pairing again to get the updated certificate.
+-            GfeHttpResponseException exception(401, "Server certificate mismatch");
++            // An unexpected certificate must never cause a fallback to unauthenticated discovery.
++            GfeHttpResponseException exception(403, "Check the saved PC identity before reconnecting");
+             delete reply;
+             throw exception;
+         }
+diff --git a/app/backend/nvpairingmanager.cpp b/app/backend/nvpairingmanager.cpp
+index 82a67b7..8fb9f6d 100644
+--- a/app/backend/nvpairingmanager.cpp
++++ b/app/backend/nvpairingmanager.cpp
+@@ -232,7 +232,7 @@ NvPairingManager::pair(QString appVersion, QString pin, QSslCertificate& serverC
+
+     QString getCert = m_Http.openConnectionToString(m_Http.m_BaseUrlHttp,
+                                                     "pair",
+-                                                    "devicename=roth&updateState=1&phrase=getservercert&salt=" +
++                                                    "devicename=Suncat-Mac&updateState=1&phrase=getservercert&salt=" +
+                                                     salt.toHex() + "&clientcert=" + IdentityManager::get()->getCertificate().toHex(),
+                                                     0);
+     NvHTTP::verifyResponseStatus(getCert);
+@@ -266,7 +266,7 @@ NvPairingManager::pair(QString appVersion, QString pin, QSslCertificate& serverC
+     QByteArray encryptedChallenge = encrypt(randomChallenge, aesKey);
+     QString challengeXml = m_Http.openConnectionToString(m_Http.m_BaseUrlHttp,
+                                                          "pair",
+-                                                         "devicename=roth&updateState=1&clientchallenge=" +
++                                                         "devicename=Suncat-Mac&updateState=1&clientchallenge=" +
+                                                          encryptedChallenge.toHex(),
+                                                          REQUEST_TIMEOUT_MS);
+     NvHTTP::verifyResponseStatus(challengeXml);
+@@ -297,7 +297,7 @@ NvPairingManager::pair(QString appVersion, QString pin, QSslCertificate& serverC
+     QByteArray encryptedChallengeResponseHash = encrypt(paddedHash, aesKey);
+     QString respXml = m_Http.openConnectionToString(m_Http.m_BaseUrlHttp,
+                                                     "pair",
+-                                                    "devicename=roth&updateState=1&serverchallengeresp=" +
++                                                    "devicename=Suncat-Mac&updateState=1&serverchallengeresp=" +
+                                                     encryptedChallengeResponseHash.toHex(),
+                                                     REQUEST_TIMEOUT_MS);
+     NvHTTP::verifyResponseStatus(respXml);
+@@ -344,7 +344,7 @@ NvPairingManager::pair(QString appVersion, QString pin, QSslCertificate& serverC
+
+     QString secretRespXml = m_Http.openConnectionToString(m_Http.m_BaseUrlHttp,
+                                                           "pair",
+-                                                          "devicename=roth&updateState=1&clientpairingsecret=" +
++                                                          "devicename=Suncat-Mac&updateState=1&clientpairingsecret=" +
+                                                           clientPairingSecret.toHex(),
+                                                           REQUEST_TIMEOUT_MS);
+     NvHTTP::verifyResponseStatus(secretRespXml);
+@@ -357,7 +357,7 @@ NvPairingManager::pair(QString appVersion, QString pin, QSslCertificate& serverC
+
+     QString pairChallengeXml = m_Http.openConnectionToString(m_Http.m_BaseUrlHttps,
+                                                              "pair",
+-                                                             "devicename=roth&updateState=1&phrase=pairchallenge",
++                                                             "devicename=Suncat-Mac&updateState=1&phrase=pairchallenge",
+                                                              REQUEST_TIMEOUT_MS);
+     NvHTTP::verifyResponseStatus(pairChallengeXml);
+     if (NvHTTP::getXmlString(pairChallengeXml, "paired") != "1")
+diff --git a/app/gui/AppView.qml b/app/gui/AppView.qml
+index 09a5c2d..e5fb694 100644
+--- a/app/gui/AppView.qml
++++ b/app/gui/AppView.qml
+@@ -16,9 +16,21 @@ CenteredGridView {
+     id: appGrid
+     focus: true
+     activeFocusOnTab: true
+-    topMargin: 20
+-    bottomMargin: 5
+-    cellWidth: 230; cellHeight: 297;
++    topMargin: 28
++    minMargin: 30
++    bottomMargin: 24
++    clip: true
++    header: Item {
++        width: appGrid.width - 2 * appGrid.horizontalMargin
++        height: 64
++        Label {
++            text: qsTr("Your library")
++            color: "#f4f8fa"
++            font.pixelSize: 31
++            font.weight: Font.Bold
++        }
++    }
++    cellWidth: 238; cellHeight: 338;
+
+     function computerLost()
+     {
+@@ -71,9 +83,31 @@ CenteredGridView {
+     model: appModel
+
+     delegate: NavigableItemDelegate {
+-        width: 220; height: 287;
++        width: 220; height: 320;
++        id: gameTile
+         grid: appGrid
++        hoverEnabled: true
++        Accessible.name: model.name
++        background: Rectangle {
++            color: gameTile.hovered ? "#26333e" : "#18232d"
++            border.color: gameTile.highlighted ? "#7af1cd" : gameTile.hovered ? "#576b76" : "#2b3943"
++            border.width: gameTile.highlighted ? 2 : 1
++            radius: 17
++        }
+
++        Label {
++            text: model.name
++            textFormat: Text.PlainText
++            font.pixelSize: 15
++            font.weight: Font.DemiBold
++            color: "#ebf4fa"
++            elide: Text.ElideRight
++            horizontalAlignment: Text.AlignHCenter
++            anchors.horizontalCenter: parent.horizontalCenter
++            anchors.bottom: parent.bottom
++            anchors.bottomMargin: 13
++            width: parent.width - 22
++        }
+         property alias appContextMenu: appContextMenuLoader.item
+         property alias appNameText: appNameTextLoader.item
+
+@@ -87,6 +121,9 @@ CenteredGridView {
+             anchors.horizontalCenter: parent.horizontalCenter
+             y: 10
+             source: model.boxart
++            fillMode: Image.PreserveAspectCrop
++            clip: true
++            mipmap: true
+
+             onSourceSizeChanged: {
+                 // Nearly all of Nvidia's official box art does not match the dimensions of placeholder
+@@ -110,7 +147,7 @@ CenteredGridView {
+             }
+
+             // Display a tooltip with the full name if it's truncated
+-            ToolTip.text: model.name
++            ToolTip.text: model.name.replace(/&/g,"&amp;").replace(/</g,"&lt;")
+             ToolTip.delay: 1000
+             ToolTip.timeout: 5000
+             ToolTip.visible: (parent.hovered || parent.highlighted) && (!appNameText || appNameText.truncated)
+@@ -193,7 +230,8 @@ CenteredGridView {
+             sourceComponent: Label {
+                 id: appNameText
+                 text: model.name
+-                font.pointSize: 22
++                textFormat: Text.PlainText
++                font.pixelSize: 21
+                 leftPadding: 20
+                 rightPadding: 20
+                 verticalAlignment: Text.AlignVCenter
+diff --git a/app/gui/NavigableDialog.qml b/app/gui/NavigableDialog.qml
+index 4384d5b..43f8e55 100644
+--- a/app/gui/NavigableDialog.qml
++++ b/app/gui/NavigableDialog.qml
+@@ -3,6 +3,8 @@ import QtQuick.Controls 2.5
+
+ Dialog {
+     modal: true
++    Overlay.modal: Rectangle { color: "#a0060c10" }
++    background: Rectangle { color: "#172029"; border.color: "#374650"; radius: 20 }
+     anchors.centerIn: Overlay.overlay
+
+     onClosed: {
+diff --git a/app/gui/NavigableMessageDialog.qml b/app/gui/NavigableMessageDialog.qml
+index cc80c1e..77b7179 100644
+--- a/app/gui/NavigableMessageDialog.qml
++++ b/app/gui/NavigableMessageDialog.qml
+@@ -20,7 +20,9 @@ NavigableDialog {
+         }
+     }
+
+-    RowLayout {
++    width: Math.min(510, window.width - 50)
++    padding: 25
++    contentItem: RowLayout {
+         spacing: 10
+
+         BusyIndicator {
+@@ -46,12 +48,17 @@ NavigableDialog {
+             property string dialogText
+
+             id: dialogLabel
++            textFormat: Text.PlainText
+             text: dialogText + ((helpText && (standardButtons & Dialog.Help)) ? (helpTextSeparator + helpText) : "")
+             wrapMode: Text.Wrap
+             elide: Label.ElideRight
+
+             // Cap the width so the dialog doesn't grow horizontally forever. This
+             // will cause word wrap to kick in.
++            Layout.fillWidth: true
++            color: "#f5f9fc"
++            font.pixelSize: 15
++            lineHeight: 1.25
+             Layout.maximumWidth: 400
+             Layout.maximumHeight: 400
+         }
+@@ -60,6 +67,9 @@ NavigableDialog {
+     footer: DialogButtonBox {
+         id: dialogButtonBox
+         standardButtons: dialog.standardButtons
++        background: Item {}
++        rightPadding: 20
++        bottomPadding: 16
+
+         delegate: Button {
+             flat: true
+diff --git a/app/gui/PcView.qml b/app/gui/PcView.qml
+index e80135c..3ca700f 100644
+--- a/app/gui/PcView.qml
++++ b/app/gui/PcView.qml
+@@ -15,32 +15,71 @@ CenteredGridView {
+     id: pcGrid
+     focus: true
+     activeFocusOnTab: true
+-    topMargin: 20
+-    bottomMargin: 5
+-    cellWidth: 310; cellHeight: 330;
++    minMargin: 0
++    topMargin: 0
++    bottomMargin: 24
++    cellWidth: Math.max(1, width)
++    cellHeight: 108
+     objectName: qsTr("Computers")
++    clip: true
++    boundsBehavior: Flickable.StopAtBounds
++    property string failure: ""
++    property bool connecting: false
++    property string result: ""
++    readonly property bool pairing: pairDialog.pin.length === 4
++
++    /** @brief Send only the already validated address shown in the connection form. */
++    function connectHost(target) {
++        if (connecting || pairing || !target) return
++        connecting = true
++        failure = result = ""
++        ComputerManager.addNewHostManually(target)
++    }
++
++    /** @brief One keyboard command works before and after a computer has been saved. */
++    function addComputer() {
++        if (pairing || connecting) return
++        failure = ""
++        if (count === 0 && headerItem) headerItem.focusForm()
++        else addDialog.open()
++    }
++
++    Shortcut {
++        sequence: StandardKey.New
++        enabled: pcGrid.StackView.status === StackView.Active && !quality.visible && !wakeSheet.visible && !addDialog.visible && !pcGrid.pairing
++        onActivated: pcGrid.addComputer()
++    }
++    header: SuncatHome {
++        width: pcGrid.width
++        empty: pcGrid.count === 0
++        busy: pcGrid.connecting
++        failure: pcGrid.failure
++        result: pcGrid.result
++        pending: pcGrid.pairing
++        onConnectRequested: function(target) { pcGrid.connectHost(target) }
++        onShowPair: pairDialog.open()
++        onAdd: pcGrid.addComputer()
++    }
+
+     Component.onCompleted: {
+         // Don't show any highlighted item until interacting with them.
+         // We do this here instead of onActivated to avoid losing the user's
+         // selection when backing out of a different page of the app.
+         currentIndex = -1
++        ComputerManager.computerAddCompleted.connect(addComplete)
+     }
+
+     // Note: Any initialization done here that is critical for streaming must
+     // also be done in CliStartStreamSegue.qml, since this code does not run
+     // for command-line initiated streams.
+     StackView.onActivated: {
+-        // Setup signals on CM
+-        ComputerManager.computerAddCompleted.connect(addComplete)
+-
+         // Highlight the first item if a gamepad is connected
+         if (currentIndex === -1 && SdlGamepadKeyNavigation.getConnectedGamepads() > 0) {
+             currentIndex = 0
+         }
+     }
+
+-    StackView.onDeactivating: {
++    Component.onDestruction: {
+         ComputerManager.computerAddCompleted.disconnect(addComplete)
+     }
+
+@@ -48,6 +87,9 @@ CenteredGridView {
+     {
+         // Close the PIN dialog
+         pairDialog.close()
++        pairDialog.pin = ""
++        pairDialog.endpoint = pairDialog.computer = ""
++        result = error === undefined ? qsTr("Paired. Open the library to start a stream.") : ""
+
+         // Display a failed dialog if we got an error
+         if (error !== undefined) {
+@@ -59,17 +101,14 @@ CenteredGridView {
+
+     function addComplete(success, detectedPortBlocking)
+     {
+-        if (!success) {
+-            errorDialog.text = qsTr("Unable to connect to the specified PC.")
+-
+-            if (detectedPortBlocking) {
+-                errorDialog.text += "\n\n" + qsTr("This PC's Internet connection is blocking Moonlight. Streaming over the Internet may not work while connected to this network.")
+-            }
+-            else {
+-                errorDialog.helpText = qsTr("Click the Help button for possible solutions.")
+-            }
+-
+-            errorDialog.open()
++        if (!connecting) return
++        connecting = false
++        if (success) {
++            failure = ""
++            if (addDialog.visible) addDialog.close()
++            Qt.callLater(function() { pcGrid.positionViewAtBeginning() })
++        } else {
++            failure = qsTr("Can’t confirm the streaming host. Check that it’s running and verify the PC address and port.")
+         }
+     }
+
+@@ -82,90 +121,78 @@ CenteredGridView {
+         return model
+     }
+
+-    Row {
+-        anchors.centerIn: parent
+-        spacing: 5
+-        visible: pcGrid.count === 0
+-
+-        BusyIndicator {
+-            id: searchSpinner
+-            visible: StreamingPreferences.enableMdns
+-            running: visible
+-        }
+-
+-        Label {
+-            height: searchSpinner.height
+-            elide: Label.ElideRight
+-            text: StreamingPreferences.enableMdns ? qsTr("Searching for compatible hosts on your local network...")
+-                                                  : qsTr("Automatic PC discovery is disabled. Add your PC manually.")
+-            font.pointSize: 20
+-            verticalAlignment: Text.AlignVCenter
+-            wrapMode: Text.Wrap
++    NavigableDialog {
++        id: addDialog
++        width: Math.min(574, window.width - 48)
++        padding: 27
++        background: Rectangle { radius: 20; color: "#151e27"; border.color: "#34424e" }
++        closePolicy: pcGrid.connecting ? Popup.NoAutoClose : Popup.CloseOnEscape
++        onOpened: more.reset()
++        contentItem: ColumnLayout {
++            spacing: 16
++            Label { text: qsTr("Add another PC"); font.pixelSize: 23; font.weight: Font.DemiBold; color: "#f6f9fc" }
++            SuncatConnect {
++                id: more
++                Layout.fillWidth: true
++                busy: pcGrid.connecting
++                failure: pcGrid.failure
++                onConnectRequested: function(target) { pcGrid.connectHost(target) }
++            }
++            SuncatButton {
++                text: qsTr("Cancel")
++                enabled: !pcGrid.connecting
++                compact: true
++                Layout.alignment: Qt.AlignRight
++                onClicked: addDialog.close()
++            }
+         }
+     }
+
+     model: computerModel
+
+     delegate: NavigableItemDelegate {
+-        width: 300; height: 320;
++        id: computer
++        width: pcGrid.width
++        height: pcGrid.cellHeight
+         grid: pcGrid
+-
++        hoverEnabled: true
++        leftPadding: Math.max(44, (width - 920) / 2) + 19
++        rightPadding: leftPadding
++        Accessible.name: model.name + " " + statusRow.action
+         property alias pcContextMenu : pcContextMenuLoader.item
+-
+-        Image {
+-            id: pcIcon
+-            anchors.horizontalCenter: parent.horizontalCenter
+-            source: "qrc:/res/desktop_windows-48px.svg"
+-            sourceSize {
+-                width: 200
+-                height: 200
+-            }
+-        }
+-
+-        Image {
+-            // TODO: Tooltip
+-            id: stateIcon
+-            anchors.horizontalCenter: pcIcon.horizontalCenter
+-            anchors.verticalCenter: pcIcon.verticalCenter
+-            anchors.verticalCenterOffset: !model.online ? -18 : -16
+-            visible: !model.statusUnknown && (!model.online || !model.paired)
+-            source: !model.online ? "qrc:/res/warning_FILL1_wght300_GRAD200_opsz24.svg" : "qrc:/res/baseline-lock-24px.svg"
+-            sourceSize {
+-                width: !model.online ? 75 : 70
+-                height: !model.online ? 75 : 70
++        background: Item {
++            Rectangle {
++                width: Math.min(computer.width - 88, 920)
++                height: computer.height - 12
++                anchors.centerIn: parent
++                radius: 18
++                border.color: computer.highlighted ? "#77f4cb" : computer.hovered ? "#51646e" : "#293741"
++                border.width: computer.highlighted ? 2 : 1
++                color: computer.down ? "#25343d" : computer.hovered ? "#1e2a34" : "#18222c"
+             }
+         }
+-
+-        BusyIndicator {
+-            id: statusUnknownSpinner
+-            anchors.horizontalCenter: pcIcon.horizontalCenter
+-            anchors.verticalCenter: pcIcon.verticalCenter
+-            anchors.verticalCenterOffset: -15
+-            width: 75
+-            height: 75
+-            visible: model.statusUnknown
+-            running: visible
+-        }
+-
+-        Label {
+-            id: pcNameText
+-            text: model.name
+-
+-            width: parent.width
+-            anchors.top: pcIcon.bottom
+-            anchors.bottom: parent.bottom
+-            font.pointSize: 36
+-            horizontalAlignment: Text.AlignHCenter
+-            wrapMode: Text.Wrap
+-            elide: Text.ElideRight
++        contentItem: SuncatComputer {
++            id: statusRow
++            label: model.name
++            endpoint: model.endpoint
++            paired: model.paired
++            streaming: model.busy
++            online: model.online
++            checking: model.statusUnknown
++            pending: pcGrid.pairing && model.endpoint === pairDialog.endpoint
++            onOptions: if (computer.pcContextMenu && pcContextMenuLoader.enabled) computer.pcContextMenu.open()
+         }
+
+         Loader {
+             id: pcContextMenuLoader
+-            asynchronous: true
++            enabled: !pcGrid.pairing && !pcGrid.connecting
++            asynchronous: false
+             sourceComponent: NavigableMenu {
+                 id: pcContextMenu
+                 initiator: pcContextMenuLoader.parent
++                x: Math.max(0, computer.width - computer.rightPadding - width)
++                y: computer.height - 18
++                width: 288
+                 MenuItem {
+                     text: qsTr("PC Status: %1").arg(model.online ? qsTr("Online") : qsTr("Offline"))
+                     font.bold: true
+@@ -181,16 +208,9 @@ CenteredGridView {
+                     visible: model.online && model.paired
+                 }
+                 NavigableMenuItem {
+-                    text: qsTr("Wake PC")
+-                    onTriggered: computerModel.wakeComputer(index)
+-                    visible: !model.online && model.wakeable
+-                }
+-                NavigableMenuItem {
+-                    text: qsTr("Test Network")
+-                    onTriggered: {
+-                        computerModel.testConnectionForComputer(index)
+-                        testConnectionDialog.open()
+-                    }
++                    text: qsTr("Wake PC…")
++                    onTriggered: wakeSheet.open()
++                    visible: !model.online
+                 }
+
+                 NavigableMenuItem {
+@@ -220,6 +240,12 @@ CenteredGridView {
+         }
+
+         onClicked: {
++            if (pcGrid.connecting) return
++            if (pcGrid.pairing) {
++                pairDialog.open()
++                return
++            }
++            if (model.statusUnknown) return
+             if (model.online) {
+                 if (!model.serverSupported) {
+                     errorDialog.text = qsTr("The version of GeForce Experience on %1 is not supported by this build of Moonlight. You must update Moonlight to stream from %1.").arg(model.name)
+@@ -233,14 +259,12 @@ CenteredGridView {
+                     stackView.push(appView)
+                 }
+                 else {
+-                    var pin = computerModel.generatePinString()
+-
+-                    // Kick off pairing in the background
+-                    computerModel.pairComputer(index, pin)
+-
+-                    // Display the pairing dialog
+-                    pairDialog.pin = pin
++                    result = ""
++                    pairDialog.computer = model.name
++                    pairDialog.endpoint = model.endpoint
++                    pairDialog.pin = computerModel.generatePinString()
+                     pairDialog.open()
++                    computerModel.pairComputer(index, pairDialog.pin)
+                 }
+             } else if (!model.online) {
+                 // Using open() here because it may be activated by keyboard
+@@ -249,6 +273,7 @@ CenteredGridView {
+         }
+
+         onPressAndHold: {
++            if (pcGrid.pairing || pcGrid.connecting) return
+             // popup() ensures the menu appears under the mouse cursor
+             if (pcContextMenu.popup) {
+                 pcContextMenu.popup()
+@@ -274,6 +299,7 @@ CenteredGridView {
+         }
+
+         Keys.onDeletePressed: {
++            if (pcGrid.pairing || pcGrid.connecting) return
+             deletePcDialog.pcIndex = index
+             deletePcDialog.pcName = model.name
+             deletePcDialog.open()
+@@ -288,19 +314,7 @@ CenteredGridView {
+         helpUrl: "https://github.com/moonlight-stream/moonlight-docs/wiki/Setup-Guide"
+     }
+
+-    NavigableMessageDialog {
+-        id: pairDialog
+-        closePolicy: Popup.CloseOnEscape
+-
+-        // don't allow edits to the rest of the window while open
+-        property string pin : "0000"
+-        text:qsTr("Please enter %1 on your host PC. This dialog will close when pairing is completed.").arg(pin)+"\n\n"+
+-             qsTr("If your host PC is running Sunshine, navigate to the Sunshine web UI to enter the PIN.")
+-        standardButtons: Dialog.Cancel
+-        onRejected: {
+-            // FIXME: We should interrupt pairing here
+-        }
+-    }
++    SuncatPair { id: pairDialog }
+
+     NavigableMessageDialog {
+         id: deletePcDialog
+diff --git a/app/gui/SettingsView.qml b/app/gui/SettingsView.qml
+index c119d15..0205ea5 100644
+--- a/app/gui/SettingsView.qml
++++ b/app/gui/SettingsView.qml
+@@ -14,10 +14,14 @@ Flickable {
+
+     signal languageChanged()
+
+-    boundsBehavior: Flickable.OvershootBounds
++    readonly property bool twoColumns: width >= 1090
++    readonly property real sectionWidth: Math.min(twoColumns ? (width-42)/2 : width-40, 704)
++    readonly property real leftEdge: (width-(twoColumns? 2:1)*sectionWidth)/2
++    boundsBehavior: Flickable.StopAtBounds
++    clip: true
+
+-    contentWidth: settingsColumn1.width > settingsColumn2.width ? settingsColumn1.width : settingsColumn2.width
+-    contentHeight: settingsColumn1.height > settingsColumn2.height ? settingsColumn1.height : settingsColumn2.height
++    contentWidth: width
++    contentHeight: Math.max(settingsColumn1.y + settingsColumn1.height, settingsColumn2.y + settingsColumn2.height) + 24
+
+     ScrollBar.vertical: ScrollBar {
+         anchors {
+@@ -96,15 +100,26 @@ Flickable {
+     Column {
+         padding: 10
+         id: settingsColumn1
+-        width: settingsPage.width / 2
++        width: settingsPage.sectionWidth
++        x: settingsPage.leftEdge
++        y: 16
+         spacing: 15
+
+         GroupBox {
+             id: basicSettingsGroupBox
+             width: (parent.width - (parent.leftPadding + parent.rightPadding))
+-            padding: 12
+-            title: "<font color=\"skyblue\">" + qsTr("Basic Settings") + "</font>"
+-            font.pointSize: 12
++            padding: 19
++            topPadding: 54
++            title: qsTr("Video")
++            background: Rectangle { radius: 18; color: "#17212b"; border.color: "#293641" }
++            label: Label {
++                x: 20
++                y: 15
++                text: parent.title
++                font.pixelSize: 19
++                font.weight: Font.DemiBold
++                color: "#f4f8fc"
++            }
+
+             Column {
+                 anchors.fill: parent
+@@ -114,14 +129,14 @@ Flickable {
+                     width: parent.width
+                     id: resFPStitle
+                     text: qsTr("Resolution and FPS")
+-                    font.pointSize: 12
++                    font.pixelSize: 15
+                     wrapMode: Text.Wrap
+                 }
+
+                 Label {
+                     width: parent.width
+                     id: resFPSdesc
+-                    text: qsTr("Setting values too high for your PC or network connection may cause lag, stuttering, or errors.")
++                    text: qsTr("Choose a resolution and frame rate your PC and network can sustain.")
+                     font.pointSize: 9
+                     wrapMode: Text.Wrap
+                 }
+@@ -670,7 +685,7 @@ Flickable {
+                     width: parent.width
+                     id: bitrateTitle
+                     text: qsTr("Video bitrate:")
+-                    font.pointSize: 12
++                    font.pixelSize: 15
+                     wrapMode: Text.Wrap
+                 }
+
+@@ -715,7 +730,7 @@ Flickable {
+
+                     Button {
+                         id: resetBitrateButton
+-                        text: qsTr("Use Default (%1 Mbps)").arg(StreamingPreferences.getDefaultBitrate(StreamingPreferences.width, StreamingPreferences.height, StreamingPreferences.fps, StreamingPreferences.enableYUV444) / 1000.0)
++                        text: qsTr("Reset to %1 Mbps").arg(StreamingPreferences.getDefaultBitrate(StreamingPreferences.width, StreamingPreferences.height, StreamingPreferences.fps, StreamingPreferences.enableYUV444) / 1000.0)
+                         visible: StreamingPreferences.bitrateKbps !== StreamingPreferences.getDefaultBitrate(StreamingPreferences.width, StreamingPreferences.height, StreamingPreferences.fps, StreamingPreferences.enableYUV444)
+                         onClicked: {
+                             var defaultBitrate = StreamingPreferences.getDefaultBitrate(StreamingPreferences.width, StreamingPreferences.height, StreamingPreferences.fps, StreamingPreferences.enableYUV444)
+@@ -730,7 +745,7 @@ Flickable {
+                     width: parent.width
+                     id: windowModeTitle
+                     text: qsTr("Display mode")
+-                    font.pointSize: 12
++                    font.pixelSize: 15
+                     wrapMode: Text.Wrap
+                     visible: SystemProperties.hasDesktopEnvironment
+                 }
+@@ -853,7 +868,7 @@ Flickable {
+                     id: enableHdr
+                     width: parent.width
+                     text: qsTr("Enable HDR")
+-                    font.pointSize: 12
++                    font.pixelSize: 15
+
+                     enabled: SystemProperties.supportsHdr
+                     checked: enabled && StreamingPreferences.enableHdr
+@@ -878,9 +893,18 @@ Flickable {
+
+             id: audioSettingsGroupBox
+             width: (parent.width - (parent.leftPadding + parent.rightPadding))
+-            padding: 12
+-            title: "<font color=\"skyblue\">" + qsTr("Audio Settings") + "</font>"
+-            font.pointSize: 12
++            padding: 19
++            topPadding: 54
++            title: qsTr("Sound")
++            background: Rectangle { radius: 18; color: "#17212b"; border.color: "#293641" }
++            label: Label {
++                x: 20
++                y: 15
++                text: parent.title
++                font.pixelSize: 19
++                font.weight: Font.DemiBold
++                color: "#f4f8fc"
++            }
+
+             Column {
+                 anchors.fill: parent
+@@ -890,7 +914,7 @@ Flickable {
+                     width: parent.width
+                     id: resAudioTitle
+                     text: qsTr("Audio configuration")
+-                    font.pointSize: 12
++                    font.pixelSize: 15
+                     wrapMode: Text.Wrap
+                 }
+
+@@ -937,7 +961,7 @@ Flickable {
+                     id: audioPcCheck
+                     width: parent.width
+                     text: qsTr("Mute host PC speakers while streaming")
+-                    font.pointSize: 12
++                    font.pixelSize: 15
+                     checked: !StreamingPreferences.playAudioOnHost
+                     onCheckedChanged: {
+                         StreamingPreferences.playAudioOnHost = !checked
+@@ -952,8 +976,8 @@ Flickable {
+                 CheckBox {
+                     id: muteOnFocusLossCheck
+                     width: parent.width
+-                    text: qsTr("Mute audio stream when Moonlight is not the active window")
+-                    font.pointSize: 12
++                    text: qsTr("Mute when Suncat is in the background")
++                    font.pixelSize: 15
+                     visible: SystemProperties.hasDesktopEnvironment
+                     checked: StreamingPreferences.muteOnFocusLoss
+                     onCheckedChanged: {
+@@ -963,7 +987,7 @@ Flickable {
+                     ToolTip.delay: 1000
+                     ToolTip.timeout: 5000
+                     ToolTip.visible: hovered
+-                    ToolTip.text: qsTr("Mutes Moonlight's audio when you Alt+Tab out of the stream or click on a different window.")
++                    ToolTip.text: qsTr("Mutes Suncat's audio when you Alt+Tab out of the stream or click on a different window.")
+                 }
+             }
+         }
+@@ -971,9 +995,18 @@ Flickable {
+         GroupBox {
+             id: hostSettingsGroupBox
+             width: (parent.width - (parent.leftPadding + parent.rightPadding))
+-            padding: 12
+-            title: "<font color=\"skyblue\">" + qsTr("Host Settings") + "</font>"
+-            font.pointSize: 12
++            padding: 19
++            topPadding: 54
++            title: qsTr("Streaming PC")
++            background: Rectangle { radius: 18; color: "#17212b"; border.color: "#293641" }
++            label: Label {
++                x: 20
++                y: 15
++                text: parent.title
++                font.pixelSize: 19
++                font.weight: Font.DemiBold
++                color: "#f4f8fc"
++            }
+
+             Column {
+                 anchors.fill: parent
+@@ -994,7 +1027,7 @@ Flickable {
+                     id: quitAppAfter
+                     width: parent.width
+                     text: qsTr("Quit app on host PC after ending stream")
+-                    font.pointSize: 12
++                    font.pixelSize: 15
+                     checked: StreamingPreferences.quitAppAfter
+                     onCheckedChanged: {
+                         StreamingPreferences.quitAppAfter = checked
+@@ -1011,9 +1044,18 @@ Flickable {
+         GroupBox {
+             id: uiSettingsGroupBox
+             width: (parent.width - (parent.leftPadding + parent.rightPadding))
+-            padding: 12
+-            title: "<font color=\"skyblue\">" + qsTr("UI Settings") + "</font>"
+-            font.pointSize: 12
++            padding: 19
++            topPadding: 54
++            title: qsTr("This Mac")
++            background: Rectangle { radius: 18; color: "#17212b"; border.color: "#293641" }
++            label: Label {
++                x: 20
++                y: 15
++                text: parent.title
++                font.pixelSize: 19
++                font.weight: Font.DemiBold
++                color: "#f4f8fc"
++            }
+
+             Column {
+                 anchors.fill: parent
+@@ -1023,7 +1065,7 @@ Flickable {
+                     width: parent.width
+                     id: languageTitle
+                     text: qsTr("Language")
+-                    font.pointSize: 12
++                    font.pixelSize: 15
+                     wrapMode: Text.Wrap
+                 }
+
+@@ -1183,7 +1225,7 @@ Flickable {
+                         if (StreamingPreferences.language !== new_language) {
+                             StreamingPreferences.language = languageListModel.get(currentIndex).val
+                             if (!StreamingPreferences.retranslate()) {
+-                                ToolTip.show(qsTr("You must restart Moonlight for this change to take effect"), 5000)
++                                ToolTip.show(qsTr("You must restart Suncat for this change to take effect"), 5000)
+                             }
+                             else {
+                                 // Force the back operation to pop any AppView pages that exist.
+@@ -1201,7 +1243,7 @@ Flickable {
+                     width: parent.width
+                     id: uiDisplayModeTitle
+                     text: qsTr("GUI display mode")
+-                    font.pointSize: 12
++                    font.pixelSize: 15
+                     wrapMode: Text.Wrap
+                     visible: SystemProperties.hasDesktopEnvironment
+                 }
+@@ -1255,7 +1297,7 @@ Flickable {
+                     id: connectionWarningsCheck
+                     width: parent.width
+                     text: qsTr("Show connection quality warnings")
+-                    font.pointSize: 12
++                    font.pixelSize: 15
+                     checked: StreamingPreferences.connectionWarnings
+                     onCheckedChanged: {
+                         StreamingPreferences.connectionWarnings = checked
+@@ -1266,7 +1308,7 @@ Flickable {
+                     id: configurationWarningsCheck
+                     width: parent.width
+                     text: qsTr("Show configuration warnings")
+-                    font.pointSize: 12
++                    font.pixelSize: 15
+                     checked: StreamingPreferences.configurationWarnings
+                     onCheckedChanged: {
+                         StreamingPreferences.configurationWarnings = checked
+@@ -1278,7 +1320,7 @@ Flickable {
+                     id: discordPresenceCheck
+                     width: parent.width
+                     text: qsTr("Discord Rich Presence integration")
+-                    font.pointSize: 12
++                    font.pixelSize: 15
+                     checked: StreamingPreferences.richPresence
+                     onCheckedChanged: {
+                         StreamingPreferences.richPresence = checked
+@@ -1294,7 +1336,7 @@ Flickable {
+                     id: keepAwakeCheck
+                     width: parent.width
+                     text: qsTr("Keep the display awake while streaming")
+-                    font.pointSize: 12
++                    font.pixelSize: 15
+                     checked: StreamingPreferences.keepAwake
+                     onCheckedChanged: {
+                         StreamingPreferences.keepAwake = checked
+@@ -1311,18 +1353,27 @@ Flickable {
+
+     Column {
+         padding: 10
+-        rightPadding: 20
+-        anchors.left: settingsColumn1.right
+         id: settingsColumn2
+-        width: settingsPage.width / 2
++        width: settingsPage.sectionWidth
++        x: settingsPage.twoColumns ? settingsColumn1.x + settingsColumn1.width : settingsColumn1.x
++        y: settingsPage.twoColumns ? settingsColumn1.y : settingsColumn1.y + settingsColumn1.height
+         spacing: 15
+
+         GroupBox {
+             id: inputSettingsGroupBox
+             width: (parent.width - (parent.leftPadding + parent.rightPadding))
+-            padding: 12
+-            title: "<font color=\"skyblue\">" + qsTr("Input Settings") + "</font>"
+-            font.pointSize: 12
++            padding: 19
++            topPadding: 54
++            title: qsTr("Mouse and keyboard")
++            background: Rectangle { radius: 18; color: "#17212b"; border.color: "#293641" }
++            label: Label {
++                x: 20
++                y: 15
++                text: parent.title
++                font.pixelSize: 19
++                font.weight: Font.DemiBold
++                color: "#f4f8fc"
++            }
+
+             Column {
+                 anchors.fill: parent
+@@ -1332,7 +1383,7 @@ Flickable {
+                     id: absoluteMouseCheck
+                     hoverEnabled: true
+                     width: parent.width
+-                    text: qsTr("Optimize mouse for remote desktop instead of games")
++                    text: qsTr("Use a desktop cursor for remote work")
+                     font.pointSize:  12
+                     checked: StreamingPreferences.absoluteMouseMode
+                     onCheckedChanged: {
+@@ -1354,8 +1405,8 @@ Flickable {
+                     CheckBox {
+                         id: captureSysKeysCheck
+                         hoverEnabled: true
+-                        text: qsTr("Capture system keyboard shortcuts")
+-                        font.pointSize: 12
++                        text: qsTr("Send system shortcuts")
++                        font.pixelSize: 15
+                         enabled: SystemProperties.hasDesktopEnvironment
+                         checked: StreamingPreferences.captureSysKeysMode !== StreamingPreferences.CSK_OFF || !SystemProperties.hasDesktopEnvironment
+
+@@ -1363,7 +1414,7 @@ Flickable {
+                         ToolTip.timeout: 10000
+                         ToolTip.visible: hovered
+                         ToolTip.text: qsTr("This enables the capture of system-wide keyboard shortcuts like Alt+Tab that would normally be handled by the client OS while streaming.") + "\n\n" +
+-                                      qsTr("NOTE: Certain keyboard shortcuts like Ctrl+Alt+Del on Windows cannot be intercepted by any application, including Moonlight.")
++                                      qsTr("NOTE: Certain keyboard shortcuts like Ctrl+Alt+Del on Windows cannot be intercepted by any application, including Suncat.")
+                     }
+
+                     AutoResizingComboBox {
+@@ -1456,7 +1507,7 @@ Flickable {
+                     hoverEnabled: true
+                     width: parent.width
+                     text: qsTr("Reverse mouse scrolling direction")
+-                    font.pointSize: 12
++                    font.pixelSize: 15
+                     checked: StreamingPreferences.reverseScrollDirection
+                     onCheckedChanged: {
+                         StreamingPreferences.reverseScrollDirection = checked
+@@ -1468,9 +1519,18 @@ Flickable {
+         GroupBox {
+             id: gamepadSettingsGroupBox
+             width: (parent.width - (parent.leftPadding + parent.rightPadding))
+-            padding: 12
+-            title: "<font color=\"skyblue\">" + qsTr("Gamepad Settings") + "</font>"
+-            font.pointSize: 12
++            padding: 19
++            topPadding: 54
++            title: qsTr("Controller")
++            background: Rectangle { radius: 18; color: "#17212b"; border.color: "#293641" }
++            label: Label {
++                x: 20
++                y: 15
++                text: parent.title
++                font.pixelSize: 19
++                font.weight: Font.DemiBold
++                color: "#f4f8fc"
++            }
+
+             Column {
+                 anchors.fill: parent
+@@ -1480,7 +1540,7 @@ Flickable {
+                     id: swapFaceButtonsCheck
+                     width: parent.width
+                     text: qsTr("Swap A/B and X/Y gamepad buttons")
+-                    font.pointSize: 12
++                    font.pixelSize: 15
+                     checked: StreamingPreferences.swapFaceButtons
+                     onCheckedChanged: {
+                         StreamingPreferences.swapFaceButtons = checked
+@@ -1495,7 +1555,7 @@ Flickable {
+                 CheckBox {
+                     id: singleControllerCheck
+                     width: parent.width
+-                    text: qsTr("Force gamepad #1 always connected")
++                    text: qsTr("Keep the first controller connected")
+                     font.pointSize:  12
+                     checked: !StreamingPreferences.multiController
+                     onCheckedChanged: {
+@@ -1513,8 +1573,8 @@ Flickable {
+                     id: gamepadMouseCheck
+                     hoverEnabled: true
+                     width: parent.width
+-                    text: qsTr("Enable mouse control with gamepads by holding the 'Start' button")
+-                    font.pointSize: 12
++                    text: qsTr("Hold Start to control the mouse")
++                    font.pixelSize: 15
+                     checked: StreamingPreferences.gamepadMouse
+                     onCheckedChanged: {
+                         StreamingPreferences.gamepadMouse = checked
+@@ -1524,8 +1584,8 @@ Flickable {
+                 CheckBox {
+                     id: backgroundGamepadCheck
+                     width: parent.width
+-                    text: qsTr("Process gamepad input when Moonlight is in the background")
+-                    font.pointSize: 12
++                    text: qsTr("Use controller input in the background")
++                    font.pixelSize: 15
+                     visible: SystemProperties.hasDesktopEnvironment
+                     checked: StreamingPreferences.backgroundGamepad
+                     onCheckedChanged: {
+@@ -1535,7 +1595,7 @@ Flickable {
+                     ToolTip.delay: 1000
+                     ToolTip.timeout: 5000
+                     ToolTip.visible: hovered
+-                    ToolTip.text: qsTr("Allows Moonlight to capture gamepad inputs even if it's not the current window in focus")
++                    ToolTip.text: qsTr("Allows Suncat to capture gamepad inputs even if it's not the current window in focus")
+                 }
+             }
+         }
+@@ -1543,9 +1603,18 @@ Flickable {
+         GroupBox {
+             id: advancedSettingsGroupBox
+             width: (parent.width - (parent.leftPadding + parent.rightPadding))
+-            padding: 12
+-            title: "<font color=\"skyblue\">" + qsTr("Advanced Settings") + "</font>"
+-            font.pointSize: 12
++            padding: 19
++            topPadding: 54
++            title: qsTr("Advanced")
++            background: Rectangle { radius: 18; color: "#17212b"; border.color: "#293641" }
++            label: Label {
++                x: 20
++                y: 15
++                text: parent.title
++                font.pixelSize: 19
++                font.weight: Font.DemiBold
++                color: "#f4f8fc"
++            }
+
+             Column {
+                 anchors.fill: parent
+@@ -1555,7 +1624,7 @@ Flickable {
+                     width: parent.width
+                     id: resVDSTitle
+                     text: qsTr("Video decoder")
+-                    font.pointSize: 12
++                    font.pixelSize: 15
+                     wrapMode: Text.Wrap
+                 }
+
+@@ -1603,7 +1672,7 @@ Flickable {
+                     width: parent.width
+                     id: resVCCTitle
+                     text: qsTr("Video codec")
+-                    font.pointSize: 12
++                    font.pixelSize: 15
+                     wrapMode: Text.Wrap
+                 }
+
+@@ -1660,7 +1729,7 @@ Flickable {
+                     width: parent.width
+                     id: rendererTitle
+                     text: qsTr("Renderer")
+-                    font.pointSize: 12
++                    font.pixelSize: 15
+                     wrapMode: Text.Wrap
+                     visible: SystemProperties.isDarwin
+                 }
+@@ -1716,7 +1785,7 @@ Flickable {
+                     id: enableYUV444
+                     width: parent.width
+                     text: qsTr("Enable YUV 4:4:4")
+-                    font.pointSize: 12
++                    font.pixelSize: 15
+
+                     checked: StreamingPreferences.enableYUV444
+                     onCheckedChanged: {
+@@ -1746,7 +1815,7 @@ Flickable {
+                     id: unlockBitrate
+                     width: parent.width
+                     text: qsTr("Unlock bitrate limit (Experimental)")
+-                    font.pointSize: 12
++                    font.pixelSize: 15
+
+                     checked: StreamingPreferences.unlockBitrate
+                     onCheckedChanged: {
+@@ -1765,7 +1834,7 @@ Flickable {
+                     id: enableMdns
+                     width: parent.width
+                     text: qsTr("Automatically find PCs on the local network (Recommended)")
+-                    font.pointSize: 12
++                    font.pixelSize: 15
+                     checked: StreamingPreferences.enableMdns
+                     onCheckedChanged: {
+                         // This is called on init, so only do the work if we've
+@@ -1786,7 +1855,7 @@ Flickable {
+                     id: detectNetworkBlocking
+                     width: parent.width
+                     text: qsTr("Automatically detect blocked connections (Recommended)")
+-                    font.pointSize: 12
++                    font.pixelSize: 15
+                     checked: StreamingPreferences.detectNetworkBlocking
+                     onCheckedChanged: {
+                         StreamingPreferences.detectNetworkBlocking = checked
+@@ -1797,7 +1866,7 @@ Flickable {
+                     id: showPerformanceOverlay
+                     width: parent.width
+                     text: qsTr("Show performance stats while streaming")
+-                    font.pointSize: 12
++                    font.pixelSize: 15
+                     checked: StreamingPreferences.showPerformanceOverlay
+                     onCheckedChanged: {
+                         StreamingPreferences.showPerformanceOverlay = checked
+diff --git a/app/gui/computermodel.cpp b/app/gui/computermodel.cpp
+index 4e3aae3..b4ad1c6 100644
+--- a/app/gui/computermodel.cpp
++++ b/app/gui/computermodel.cpp
+@@ -30,6 +30,11 @@ QVariant ComputerModel::data(const QModelIndex& index, int role) const
+     switch (role) {
+     case NameRole:
+         return computer->name;
++    case EndpointRole: {
++        const auto& address = !computer->manualAddress.isNull() ? computer->manualAddress :
++                              !computer->activeAddress.isNull() ? computer->activeAddress : computer->localAddress;
++        return address.isNull() ? QString() : address.toString();
++    }
+     case OnlineRole:
+         return computer->state == NvComputer::CS_ONLINE;
+     case PairedRole:
+@@ -103,6 +108,7 @@ QHash<int, QByteArray> ComputerModel::roleNames() const
+     QHash<int, QByteArray> names;
+
+     names[NameRole] = "name";
++    names[EndpointRole] = "endpoint";
+     names[OnlineRole] = "online";
+     names[PairedRole] = "paired";
+     names[BusyRole] = "busy";
+diff --git a/app/gui/computermodel.h b/app/gui/computermodel.h
+index 815cc9a..b306c32 100644
+--- a/app/gui/computermodel.h
++++ b/app/gui/computermodel.h
+@@ -10,6 +10,7 @@ class ComputerModel : public QAbstractListModel
+     enum Roles
+     {
+         NameRole = Qt::UserRole,
++        EndpointRole, ///< Active address and HTTP port, never a dashboard URL.
+         OnlineRole,
+         PairedRole,
+         BusyRole,
+diff --git a/app/gui/main.qml b/app/gui/main.qml
+index 84e7d9d..65be49f 100644
+--- a/app/gui/main.qml
++++ b/app/gui/main.qml
+@@ -5,13 +5,15 @@ import QtQuick.Window 2.2
+ import QtQuick.Controls.Material 2.2
+
+ import ComputerManager 1.0
+-import AutoUpdateChecker 1.0
++import "Endpoint.js" as Endpoint
+ import StreamingPreferences 1.0
+ import SystemProperties 1.0
+ import SdlGamepadKeyNavigation 1.0
+
+ ApplicationWindow {
+     property bool pollingActive: false
++    readonly property bool connectionPending: stackView.currentItem instanceof PcView &&
++                                             (stackView.currentItem.connecting || stackView.currentItem.pairing)
+
+     // Set by SettingsView to force the back operation to pop all
+     // pages except the initial view. This is required when doing
+@@ -19,18 +21,19 @@ ApplicationWindow {
+     property bool clearOnBack: false
+
+     id: window
+-    width: 1280
+-    height: 600
++    title: "Suncat"
++    width: Math.min(1056, Screen.desktopAvailableWidth)
++    height: Math.min(696, Screen.desktopAvailableHeight)
++    minimumWidth: Math.min(740, Screen.desktopAvailableWidth)
++    minimumHeight: Math.min(570, Screen.desktopAvailableHeight)
++    color: "#10161d"
++    Material.theme: Material.Dark
++    Material.background: "#10161d"
++    Material.accent: "#7af1cd"
++    Material.primary: "#111820"
+
+     // This function runs prior to creation of the initial StackView item
+     function doEarlyInit() {
+-        // Override the background color to Material 2 colors for Qt 6.5+
+-        // in order to improve contrast between GFE's placeholder box art
+-        // and the background of the app grid.
+-        if (SystemProperties.usesMaterial3Theme) {
+-            Material.background = "#303030"
+-        }
+-
+         SdlGamepadKeyNavigation.enable()
+     }
+
+@@ -89,12 +92,9 @@ ApplicationWindow {
+         visible: false
+         font: ToolTip.toolTip.font
+         text: ToolTip.toolTip.text
++        ToolTip.toolTip.contentWidth: Math.min(width, 400)
+     }
+
+-    // This configures the maximum width of the singleton attached QML ToolTip. If left unconstrained,
+-    // it will never insert a line break and just extend on forever.
+-    ToolTip.toolTip.contentWidth: Math.min(tooltipTextLayoutHelper.width, 400)
+-
+     function goBack() {
+         if (clearOnBack) {
+             // Pop all items except the first one
+@@ -144,14 +144,14 @@ ApplicationWindow {
+         }
+
+         Keys.onMenuPressed: {
+-            settingsButton.clicked()
++            if (settingsButton.visible && settingsButton.enabled) settingsButton.clicked()
+         }
+
+         // This is a keypress we've reserved for letting the
+         // SdlGamepadKeyNavigation object tell us to show settings
+         // when Menu is consumed by a focused control.
+         Keys.onHangupPressed: {
+-            settingsButton.clicked()
++            if (settingsButton.visible && settingsButton.enabled) settingsButton.clicked()
+         }
+     }
+
+@@ -235,220 +235,91 @@ ApplicationWindow {
+
+     header: ToolBar {
+         id: toolBar
+-        height: 60
+-        anchors.topMargin: 5
+-        anchors.bottomMargin: 5
+-
+-        Label {
+-            id: titleLabel
+-            visible: toolBar.width > 700
+-            anchors.fill: parent
+-            text: stackView.currentItem.objectName
+-            font.pointSize: 20
+-            elide: Label.ElideRight
+-            horizontalAlignment: Qt.AlignHCenter
+-            verticalAlignment: Qt.AlignVCenter
++        height: 68
++        background: Rectangle {
++            color: "#111820"
++            Rectangle { color: "#242f37"; height: 1; width: parent.width; anchors.bottom: parent.bottom }
+         }
+-
+         RowLayout {
+-            spacing: 10
+-            anchors.leftMargin: 10
+-            anchors.rightMargin: 10
+             anchors.fill: parent
+-
+-            NavigableToolButton {
+-                // Only make the button visible if the user has navigated somewhere.
++            anchors.leftMargin: 27
++            anchors.rightMargin: 24
++            spacing: 11
++            SuncatButton {
+                 visible: stackView.depth > 1
+-
+-                iconSource: "qrc:/res/arrow_left.svg"
+-
++                text: qsTr("‹  Back")
+                 onClicked: goBack()
+-
+-                Keys.onDownPressed: {
+-                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
+-                }
++                compact: true
++                Keys.onDownPressed: stackView.currentItem.forceActiveFocus(Qt.TabFocus)
++            }
++            Image {
++                visible: stackView.depth < 2
++                source: "qrc:/res/mark.png"
++                Layout.preferredHeight: 35
++                Layout.preferredWidth: 35
++                mipmap: true
+             }
+-
+-            // This label will appear when the window gets too small and
+-            // we need to ensure the toolbar controls don't collide
+             Label {
+-                id: titleRowLabel
+-                font.pointSize: titleLabel.font.pointSize
+-                elide: Label.ElideRight
+-                horizontalAlignment: Qt.AlignHCenter
+-                verticalAlignment: Qt.AlignVCenter
+                 Layout.fillWidth: true
+-
+-                // We need this label to always be visible so it can occupy
+-                // the remaining space in the RowLayout. To "hide" it, we
+-                // just set the text to empty string.
+-                text: !titleLabel.visible ? stackView.currentItem.objectName : ""
++                text: stackView.depth <= 1 ? "Suncat" : stackView.currentItem.objectName
++                textFormat: Text.PlainText
++                color: "#f3f7fc"
++                font.pixelSize: stackView.depth <= 1 ? 22 : 19
++                font.weight: Font.DemiBold
++                elide: Text.ElideRight
+             }
+-
+             Label {
+-                id: versionLabel
+                 visible: stackView.currentItem instanceof SettingsView
+-                text: qsTr("Version %1").arg(SystemProperties.versionString)
+-                font.pointSize: 12
+-                horizontalAlignment: Qt.AlignRight
+-                verticalAlignment: Qt.AlignVCenter
+-            }
+-
+-            NavigableToolButton {
+-                id: discordButton
+-                visible: SystemProperties.hasBrowser &&
+-                         stackView.currentItem instanceof SettingsView
+-
+-                iconSource: "qrc:/res/discord.svg"
+-
+-                ToolTip.delay: 1000
+-                ToolTip.timeout: 3000
+-                ToolTip.visible: hovered
+-                ToolTip.text: qsTr("Join our community on Discord")
+-
+-                // TODO need to make sure browser is brought to foreground.
+-                onClicked: Qt.openUrlExternally("https://moonlight-stream.org/discord");
+-
+-                Keys.onDownPressed: {
+-                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
+-                }
++                text: "Suncat " + SystemProperties.versionString + "   ·   Moonlight Qt 6.2.0"
++                font.pixelSize: 13
++                color: "#aebec9"
+             }
+-
+-            NavigableToolButton {
+-                id: addPcButton
++            SuncatButton {
++                text: qsTr("Wake PC")
+                 visible: stackView.currentItem instanceof PcView
+-
+-                iconSource:  "qrc:/res/ic_add_to_queue_white_48px.svg"
+-
+-                ToolTip.delay: 1000
+-                ToolTip.timeout: 3000
+-                ToolTip.visible: hovered
+-                ToolTip.text: qsTr("Add PC manually") + (newPcShortcut.nativeText ? (" ("+newPcShortcut.nativeText+")") : "")
+-
+-                Shortcut {
+-                    id: newPcShortcut
+-                    sequence: StandardKey.New
+-                    onActivated: addPcButton.clicked()
+-                }
+-
+-                onClicked: {
+-                    addPcDialog.open()
+-                }
+-
+-                Keys.onDownPressed: {
+-                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
+-                }
+-            }
+-
+-            NavigableToolButton {
+-                property string browserUrl: ""
+-
+-                id: updateButton
+-
+-                iconSource: "qrc:/res/update.svg"
+-
+-                ToolTip.delay: 1000
+-                ToolTip.timeout: 3000
+-                ToolTip.visible: hovered || visible
+-
+-                // Invisible until we get a callback notifying us that
+-                // an update is available
+-                visible: false
+-
+-                onClicked: {
+-                    if (SystemProperties.hasBrowser) {
+-                        Qt.openUrlExternally(browserUrl);
+-                    }
+-                }
+-
+-                function updateAvailable(version, url)
+-                {
+-                    ToolTip.text = qsTr("Update available for Moonlight: Version %1").arg(version)
+-                    updateButton.browserUrl = url
+-                    updateButton.visible = true
+-                }
+-
+-                Component.onCompleted: {
+-                    AutoUpdateChecker.onUpdateAvailable.connect(updateAvailable)
+-                    AutoUpdateChecker.start()
+-                }
+-
+-                Keys.onDownPressed: {
+-                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
+-                }
++                enabled: !window.connectionPending
++                compact: true
++                quiet: true
++                onClicked: wakeSheet.open()
+             }
+-
+-            NavigableToolButton {
+-                id: helpButton
+-                visible: SystemProperties.hasBrowser
+-
+-                iconSource: "qrc:/res/question_mark.svg"
+-
+-                ToolTip.delay: 1000
+-                ToolTip.timeout: 3000
+-                ToolTip.visible: hovered
+-                ToolTip.text: qsTr("Help") + (helpShortcut.nativeText ? (" ("+helpShortcut.nativeText+")") : "")
+-
+-                Shortcut {
+-                    id: helpShortcut
+-                    sequence: StandardKey.HelpContents
+-                    onActivated: helpButton.clicked()
+-                }
+-
+-                // TODO need to make sure browser is brought to foreground.
+-                onClicked: Qt.openUrlExternally("https://github.com/moonlight-stream/moonlight-docs/wiki/Setup-Guide");
+-
+-                Keys.onDownPressed: {
+-                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
+-                }
+-            }
+-
+-            NavigableToolButton {
+-                // TODO: Implement gamepad mapping then unhide this button
+-                visible: false
+-
+-                ToolTip.delay: 1000
+-                ToolTip.timeout: 3000
++            SuncatButton {
++                id: qualityButton
++                enabled: !window.connectionPending
++                visible: stackView.currentItem instanceof PcView || stackView.currentItem instanceof AppView
++                compact: true
++                text: Endpoint.resolution(StreamingPreferences.width, StreamingPreferences.height) +
++                      "  ·  " + StreamingPreferences.fps + " fps" +
++                      (StreamingPreferences.enableHdr ? "  ·  HDR" : "") + "    ⌄"
++                Accessible.name: qsTr("Stream quality") + " " + text
+                 ToolTip.visible: hovered
+-                ToolTip.text: qsTr("Gamepad Mapper")
+-
+-                iconSource: "qrc:/res/ic_videogame_asset_white_48px.svg"
+-
+-                onClicked: navigateTo("qrc:/gui/GamepadMapper.qml", GamepadMapper)
+-
+-                Keys.onDownPressed: {
+-                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
+-                }
++                ToolTip.delay: 600
++                ToolTip.text: qsTr("Stream quality")
++                onClicked: quality.open()
++                Keys.onDownPressed: stackView.currentItem.forceActiveFocus(Qt.TabFocus)
+             }
+-
+-            NavigableToolButton {
++            SuncatButton {
+                 id: settingsButton
+-
+-                iconSource:  "qrc:/res/settings.svg"
+-
++                enabled: !window.connectionPending
++                visible: !(stackView.currentItem instanceof SettingsView)
++                text: qsTr("Settings")
++                compact: true
++                quiet: true
+                 onClicked: navigateTo("qrc:/gui/SettingsView.qml", SettingsView)
+-
+-                Keys.onDownPressed: {
+-                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
+-                }
+-
++                Keys.onDownPressed: stackView.currentItem.forceActiveFocus(Qt.TabFocus)
+                 Shortcut {
+-                    id: settingsShortcut
+                     sequence: StandardKey.Preferences
++                    enabled: settingsButton.visible && settingsButton.enabled && !quality.visible && !wakeSheet.visible
+                     onActivated: settingsButton.clicked()
+                 }
+-
+-                ToolTip.delay: 1000
+-                ToolTip.timeout: 3000
+-                ToolTip.visible: hovered
+-                ToolTip.text: qsTr("Settings") + (settingsShortcut.nativeText ? (" ("+settingsShortcut.nativeText+")") : "")
+             }
+         }
+     }
++    SuncatQuality { id: quality }
++    SuncatWakeSheet { id: wakeSheet }
+
+     ErrorMessageDialog {
+         id: noHwDecoderDialog
+-        text: qsTr("No functioning hardware accelerated video decoder was detected by Moonlight. " +
++        text: qsTr("No functioning hardware accelerated video decoder was detected by Suncat. " +
+                    "Your streaming performance may be severely degraded in this configuration.")
+         helpText: qsTr("Click the Help button for more information on solving this problem.")
+         helpUrl: "https://github.com/moonlight-stream/moonlight-docs/wiki/Fixing-Hardware-Decoding-Problems"
+@@ -474,7 +345,7 @@ ApplicationWindow {
+     ErrorMessageDialog {
+         id: unmappedGamepadDialog
+         property string unmappedGamepads : ""
+-        text: qsTr("Moonlight detected gamepads without a mapping:") + "\n" + unmappedGamepads
++        text: qsTr("Suncat detected gamepads without a mapping:") + "\n" + unmappedGamepads
+         helpTextSeparator: "\n\n"
+         helpText: qsTr("Click the Help button for information on how to map your gamepads.")
+         helpUrl: "https://github.com/moonlight-stream/moonlight-docs/wiki/Gamepad-Mapping"
+@@ -512,46 +383,4 @@ ApplicationWindow {
+         }
+     }
+
+-    NavigableDialog {
+-        id: addPcDialog
+-        property string label: qsTr("Enter the IP address of your host PC:")
+-
+-        standardButtons: Dialog.Ok | Dialog.Cancel
+-
+-        onOpened: {
+-            // Force keyboard focus on the textbox so keyboard navigation works
+-            editText.forceActiveFocus()
+-        }
+-
+-        onClosed: {
+-            editText.clear()
+-        }
+-
+-        onAccepted: {
+-            if (editText.text) {
+-                ComputerManager.addNewHostManually(editText.text.trim())
+-            }
+-        }
+-
+-        ColumnLayout {
+-            Label {
+-                text: addPcDialog.label
+-                font.bold: true
+-            }
+-
+-            TextField {
+-                id: editText
+-                Layout.fillWidth: true
+-                focus: true
+-
+-                Keys.onReturnPressed: {
+-                    addPcDialog.accept()
+-                }
+-
+-                Keys.onEnterPressed: {
+-                    addPcDialog.accept()
+-                }
+-            }
+-        }
+-    }
+ }
+diff --git a/app/main.cpp b/app/main.cpp
+index 2b701d7..a76377d 100644
+--- a/app/main.cpp
++++ b/app/main.cpp
+@@ -51,6 +51,7 @@
+ #include "backend/autoupdatechecker.h"
+ #include "backend/computermanager.h"
+ #include "backend/systemproperties.h"
++#include "backend/suncatwake.h"
+ #include "streaming/session.h"
+ #include "settings/streamingpreferences.h"
+ #include "gui/sdlgamepadkeynavigation.h"
+@@ -60,11 +61,8 @@
+
+ // Log to file or console dynamically for Windows builds
+ #define LOG_TO_FILE
+-#elif !defined(QT_DEBUG) && defined(Q_OS_DARWIN)
+-// Log to file for release Mac builds
+-#define LOG_TO_FILE
+ #else
+-// Log to console for debug Mac builds
++// Do not retain Mac session logs, host names or private addresses on disk by default.
+ #endif
+
+ // StreamUtils::setAsyncLogging() exposes control of this to the Session
+@@ -428,22 +426,12 @@ int main(int argc, char *argv[])
+     // Set these here to allow us to use the default QSettings constructor.
+     // These also ensure that our cache directory is named correctly. As such,
+     // it is critical that these be called before Path::initialize().
+-    QCoreApplication::setOrganizationName("Moonlight Game Streaming Project");
+-    QCoreApplication::setOrganizationDomain("moonlight-stream.com");
+-    QCoreApplication::setApplicationName("Moonlight");
++    QCoreApplication::setOrganizationName("Suncat");
++    QCoreApplication::setOrganizationDomain("szaneer.github.io");
++    QCoreApplication::setApplicationName("Suncat");
+
+-    if (QFile(QDir::currentPath() + "/portable.dat").exists()) {
+-        QSettings::setDefaultFormat(QSettings::IniFormat);
+-        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, QDir::currentPath());
+-        QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, QDir::currentPath());
+-
+-        // Initialize paths for portable mode
+-        Path::initialize(true);
+-    }
+-    else {
+-        // Initialize paths for standard installation
+-        Path::initialize(false);
+-    }
++    // Suncat never takes settings from the working directory.
++    Path::initialize(false);
+
+     // Override the default QML cache directory with the one we chose
+     if (qEnvironmentVariableIsEmpty("QML_DISK_CACHE_PATH")) {
+@@ -464,7 +452,7 @@ int main(int argc, char *argv[])
+     if (IS_UNSPECIFIED_HANDLE(oldConErr))
+ #endif
+     {
+-        s_LoggerFile = new QFile(tempDir.filePath(QString("Moonlight-%1.log").arg(QDateTime::currentSecsSinceEpoch())));
++        s_LoggerFile = new QFile(tempDir.filePath(QString("Suncat-%1.log").arg(QDateTime::currentSecsSinceEpoch())));
+         if (s_LoggerFile->open(QIODevice::WriteOnly | QIODevice::Text)) {
+             QTextStream(stderr) << "Redirecting log output to " << s_LoggerFile->fileName() << Qt::endl;
+             s_LoggerStream.setDevice(s_LoggerFile);
+@@ -497,7 +485,7 @@ int main(int argc, char *argv[])
+
+ #ifdef LOG_TO_FILE
+     // Prune the oldest existing logs if there are more than 10
+-    QStringList existingLogNames = tempDir.entryList(QStringList("Moonlight-*.log"), QDir::NoFilter, QDir::SortFlag::Time);
++    QStringList existingLogNames = tempDir.entryList(QStringList("Suncat-*.log"), QDir::NoFilter, QDir::SortFlag::Time);
+     for (int i = 10; i < existingLogNames.size(); i++) {
+         qInfo() << "Removing old log file:" << existingLogNames.at(i);
+         QFile(tempDir.filePath(existingLogNames.at(i))).remove();
+@@ -715,8 +703,8 @@ int main(int argc, char *argv[])
+     // Set our app name for SDL to use with PulseAudio and PipeWire. This matches what we
+     // provide as our app name to libsoundio too. On SDL 2.0.18+, SDL_APP_NAME is also used
+     // for screensaver inhibitor reporting.
+-    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_APP_NAME, "Moonlight");
+-    SDL_SetHint(SDL_HINT_APP_NAME, "Moonlight");
++    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_APP_NAME, "Suncat");
++    SDL_SetHint(SDL_HINT_APP_NAME, "Suncat");
+
+     // SDL will try to lock the mouse cursor on Wayland if it's not visible in order to
+     // support applications that assume they can warp the cursor (which isn't possible
+@@ -922,15 +910,16 @@ int main(int argc, char *argv[])
+ #ifndef Q_OS_DARWIN
+     // Set the window icon except on macOS where we want to keep the
+     // modified macOS 11 style rounded corner icon.
+-    app.setWindowIcon(QIcon(":/res/moonlight.svg"));
++    app.setWindowIcon(QIcon(":/res/mark.png"));
+ #endif
+
+     // This is necessary to show our icon correctly on Wayland
+-    app.setDesktopFileName("com.moonlight_stream.Moonlight");
+-    qputenv("SDL_VIDEO_WAYLAND_WMCLASS", "com.moonlight_stream.Moonlight");
+-    qputenv("SDL_VIDEO_X11_WMCLASS", "com.moonlight_stream.Moonlight");
++    app.setDesktopFileName("io.github.szaneer.Suncat");
++    qputenv("SDL_VIDEO_WAYLAND_WMCLASS", "io.github.szaneer.Suncat");
++    qputenv("SDL_VIDEO_X11_WMCLASS", "io.github.szaneer.Suncat");
+
+     // Register our C++ types for QML
++    qmlRegisterType<SuncatWake>("SuncatWake", 1, 0, "SuncatWake");
+     qmlRegisterType<ComputerModel>("ComputerModel", 1, 0, "ComputerModel");
+     qmlRegisterType<AppModel>("AppModel", 1, 0, "AppModel");
+     qmlRegisterUncreatableType<Session>("Session", 1, 0, "Session", "Session cannot be created from QML");
+@@ -961,7 +950,13 @@ int main(int argc, char *argv[])
+                                                    });
+
+     // Create the identity manager on the main thread
+-    IdentityManager::get();
++    try {
++        IdentityManager::get();
++    }
++    catch (const std::exception& error) {
++        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Suncat", error.what(), nullptr);
++        return 1;
++    }
+
+     // We require the Material theme
+     QQuickStyle::setStyle("Material");
+@@ -971,7 +966,7 @@ int main(int argc, char *argv[])
+
+     // These are defaults that we allow the user to override
+     if (!qEnvironmentVariableIsSet("QT_QUICK_CONTROLS_MATERIAL_ACCENT")) {
+-        qputenv("QT_QUICK_CONTROLS_MATERIAL_ACCENT", "Purple");
++        qputenv("QT_QUICK_CONTROLS_MATERIAL_ACCENT", "#73ECC4");
+     }
+     if (!qEnvironmentVariableIsSet("QT_QUICK_CONTROLS_MATERIAL_VARIANT")) {
+         qputenv("QT_QUICK_CONTROLS_MATERIAL_VARIANT", "Dense");
+@@ -980,7 +975,7 @@ int main(int argc, char *argv[])
+         // Qt 6.9 began to use a different shade of Material.Indigo when we use a dark theme
+         // (which is all the time). The new color looks washed out, so manually specify the
+         // old primary color unless the user overrides it themselves.
+-        qputenv("QT_QUICK_CONTROLS_MATERIAL_PRIMARY", "#3F51B5");
++        qputenv("QT_QUICK_CONTROLS_MATERIAL_PRIMARY", "#11171E");
+     }
+
+     QQmlApplicationEngine engine;
+diff --git a/app/qml.qrc b/app/qml.qrc
+index 5c2c369..524c7f0 100644
+--- a/app/qml.qrc
++++ b/app/qml.qrc
+@@ -1,6 +1,16 @@
+ <RCC>
+     <qresource prefix="/">
+         <file>gui/main.qml</file>
++        <file>gui/Endpoint.js</file>
++        <file>gui/SuncatButton.qml</file>
++        <file>gui/SuncatConnect.qml</file>
++        <file>gui/SuncatHome.qml</file>
++        <file>gui/SuncatComputer.qml</file>
++        <file>gui/SuncatPair.qml</file>
++        <file>gui/SuncatQuality.qml</file>
++        <file>gui/SuncatWakeSheet.qml</file>
++        <file>res/mark.png</file>
++        <file>res/banner.png</file>
+         <file>gui/PcView.qml</file>
+         <file>gui/AppView.qml</file>
+         <file>gui/SettingsView.qml</file>
+diff --git a/app/settings/mappingmanager.cpp b/app/settings/mappingmanager.cpp
+index e6b5f53..572ba28 100644
+--- a/app/settings/mappingmanager.cpp
++++ b/app/settings/mappingmanager.cpp
+@@ -16,12 +16,7 @@ MappingManager::MappingManager()
+ {
+     QSettings settings;
+
+-    // Load updated mappings from the Internet once per Moonlight launch
+-    if (s_MappingFetcher == nullptr) {
+-        s_MappingFetcher = new MappingFetcher();
+-        s_MappingFetcher->start();
+-    }
+-
++    // Use the pinned SDL database shipped in the application resources.
+     // First load existing saved mappings. This ensures the user's
+     // hints can always override the old data.
+     int mappingCount = settings.beginReadArray(SER_GAMEPADMAPPING);
+diff --git a/app/settings/streamingpreferences.cpp b/app/settings/streamingpreferences.cpp
+index 6d143af..2a40a57 100644
+--- a/app/settings/streamingpreferences.cpp
++++ b/app/settings/streamingpreferences.cpp
+@@ -126,23 +126,23 @@ void StreamingPreferences::reload()
+     height = settings.value(SER_HEIGHT, 1080).toInt();
+     fps = settings.value(SER_FPS, 60).toInt();
+     enableYUV444 = settings.value(SER_YUV444, false).toBool();
+-    bitrateKbps = settings.value(SER_BITRATE, getDefaultBitrate(width, height, fps, enableYUV444)).toInt();
++    bitrateKbps = settings.value(SER_BITRATE, 18000).toInt();
+     unlockBitrate = settings.value(SER_UNLOCK_BITRATE, false).toBool();
+     autoAdjustBitrate = settings.value(SER_AUTOADJUSTBITRATE, true).toBool();
+-    enableVsync = settings.value(SER_VSYNC, true).toBool();
++    enableVsync = settings.value(SER_VSYNC, false).toBool();
+     gameOptimizations = settings.value(SER_GAMEOPTS, true).toBool();
+     playAudioOnHost = settings.value(SER_HOSTAUDIO, false).toBool();
+     multiController = settings.value(SER_MULTICONT, true).toBool();
+-    enableMdns = settings.value(SER_MDNS, true).toBool();
++    enableMdns = settings.value(SER_MDNS, false).toBool();
+     quitAppAfter = settings.value(SER_QUITAPPAFTER, false).toBool();
+     absoluteMouseMode = settings.value(SER_ABSMOUSEMODE, false).toBool();
+     absoluteTouchMode = settings.value(SER_ABSTOUCHMODE, true).toBool();
+     framePacing = settings.value(SER_FRAMEPACING, false).toBool();
+     connectionWarnings = settings.value(SER_CONNWARNINGS, true).toBool();
+     configurationWarnings = settings.value(SER_CONFWARNINGS, true).toBool();
+-    richPresence = settings.value(SER_RICHPRESENCE, true).toBool();
++    richPresence = settings.value(SER_RICHPRESENCE, false).toBool();
+     gamepadMouse = settings.value(SER_GAMEPADMOUSE, true).toBool();
+-    detectNetworkBlocking = settings.value(SER_DETECTNETBLOCKING, true).toBool();
++    detectNetworkBlocking = settings.value(SER_DETECTNETBLOCKING, false).toBool();
+     showPerformanceOverlay = settings.value(SER_SHOWPERFOVERLAY, false).toBool();
+     packetSize = settings.value(SER_PACKETSIZE, 0).toInt();
+     swapMouseButtons = settings.value(SER_SWAPMOUSEBUTTONS, false).toBool();
+diff --git a/app/streaming/session.cpp b/app/streaming/session.cpp
+index 40c1e59..b58f60f 100644
+--- a/app/streaming/session.cpp
++++ b/app/streaming/session.cpp
+@@ -1843,7 +1843,7 @@ void Session::exec()
+ #ifdef Q_OS_DARWIN
+     std::string windowName = QString(m_Computer->name).toStdString();
+ #else
+-    std::string windowName = QString(m_Computer->name + " - Moonlight").toStdString();
++    std::string windowName = QString(m_Computer->name + " - Suncat").toStdString();
+ #endif
+
+     m_Window = SDL_CreateWindow(windowName.c_str(),
+diff --git a/app/version.txt b/app/version.txt
+index 4ac4fde..6c6aa7c 100644
+--- a/app/version.txt
++++ b/app/version.txt
+@@ -1 +1 @@
+-6.2.0
+\ No newline at end of file
++0.1.0
+\ No newline at end of file
