@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 import loopback_bridge as bridge
+from lab import pair
 
 
 class LoginTest(unittest.TestCase):
@@ -74,6 +75,43 @@ class LoginTest(unittest.TestCase):
             password.is_file.return_value = False
             with self.assertRaises(RuntimeError):
                 self.fixture.check_login()
+
+    def test_pairing_transport(self):
+        """@brief Both requests use the pinned destination and an unexpected response stops the fixture."""
+        fixture = Mock()
+        fixture.request.side_effect = [(200, {}, b'{"pairings":[]}'), (200, {}, b'{"status":true}'), (403, {}, b'')]
+        self.assertEqual(pair.pairing_api(fixture), {'pairings': []})
+        self.assertTrue(pair.pairing_api(fixture, {'name': 'test'})['status'])
+        with self.assertRaises(RuntimeError):
+            pair.pairing_api(fixture)
+        self.assertEqual([entry.args[:2] for entry in fixture.request.call_args_list],
+                         [(method, bridge.BASE + '/api/pin') for method in ('GET', 'POST', 'GET')])
+
+    def test_wait_for_one_stable_request(self):
+        """@brief Stop on a stale or ambiguous request and never approve an invisible prompt."""
+        client = Mock()
+        client.poll.return_value = None
+        one = {'pairings': [{'id': 'first'}]}
+        empty = {'pairings': []}
+        changed = {'pairings': [{'id': 'other'}]}
+        multiple = {'pairings': one['pairings'] + changed['pairings']}
+        with patch.object(pair, 'pairing_api') as api, patch.object(pair.time, 'sleep'), \
+                patch.object(pair.subprocess, 'run') as visible:
+            visible.return_value.returncode = 0
+            api.side_effect = [empty, one, one]
+            self.assertEqual(pair.wait_for_request(None, client), 'first')
+            for sequence in ([multiple], [one, changed], [one, empty], [one, multiple]):
+                api.side_effect = sequence
+                with self.assertRaises(RuntimeError):
+                    pair.wait_for_request(None, client)
+            visible.return_value.returncode = 1
+            for sequence in ([one, changed], [one, empty], [one] * 150):
+                api.side_effect = sequence
+                with self.assertRaises(RuntimeError):
+                    pair.wait_for_request(None, client)
+            client.poll.return_value = 1
+            with self.assertRaises(RuntimeError):
+                pair.wait_for_request(None, client)
 
 
 if __name__ == '__main__':
