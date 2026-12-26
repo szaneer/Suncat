@@ -20,12 +20,15 @@ import suncat_wake as wake  # noqa: E402
 import suncat_route as route  # noqa: E402
 
 MAC = '02:13:24:35:46:57'
-HOME = {'HostName': 'Home-Mac', 'DNSName': 'mac.example.ts.net.', 'Online': True,
+HOME = {'ID': 'sender', 'UserID': 10, 'HostName': 'Home-Mac', 'DNSName': 'mac.example.ts.net.', 'Online': True,
         'TailscaleIPs': ['100.67.33.8', 'fd7a:115c:a1e0::3'],
         'PeerAPIURL': ['http://100.67.33.8:43210']}
-GAME = {'HostName': 'GamingPC', 'DNSName': 'game.example.ts.net.', 'Online': True,
+GAME = {'ID': 'gaming', 'UserID': 10, 'HostName': 'GamingPC', 'DNSName': 'game.example.ts.net.', 'Online': True,
         'TailscaleIPs': ['100.67.33.9']}
 SAMPLE = 'pong from GamingPC (100.67.33.9) via {} in {}'
+SELF = {'ID': 'me', 'UserID': 10, 'TailscaleIPs': ['100.67.33.1']}
+SERVER = (b'<root status_code="200"><hostname>test</hostname><appversion>1</appversion>'
+          b'<uniqueid>fixture</uniqueid><ExternalPort>48189</ExternalPort><HttpsPort>48184</HttpsPort></root>')
 
 
 def example(path, latency):
@@ -49,7 +52,8 @@ class WakeTests(unittest.TestCase):
         """@brief Exactly one 102-byte magic packet goes to the LAN broadcast endpoint."""
         self.assertEqual(wake.normalize_mac('02-13-24-35-46-57'), MAC)
         self.assertEqual(wake.normalize_mac('021324354657'), MAC)
-        for bad in ['ff:ff:ff:ff:ff:ff', '00'*6, '01:02:03:04:05:06', '','','aa', 'ab;ls', MAC+'!']:
+        for bad in ['ff:ff:ff:ff:ff:ff', '00'*6, '01:02:03:04:05:06', '', 'aa', 'ab;ls', MAC+'!',
+                    '02:13-24:35:46:57', '02:1324:35:46:57']:
             with self.assertRaises(ValueError):
                 wake.normalize_mac(bad)
         with patch.object(wake.socket, 'socket') as sock:
@@ -107,7 +111,11 @@ class WakeTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     wake.send_remote(HOME, MAC)
             reply.status = 200
-            reply.read.return_value = b'<root><hostname>test</hostname><appversion>1</appversion></root>'
+            for content in (b'{"SentTo":[0]}',b'{"SentTo":[""]}',b'{"SentTo":["ok"]}'+b' '*16384):
+                reply.read.return_value = content
+                with self.assertRaises(ValueError):
+                    wake.send_remote(HOME, MAC)
+            reply.read.return_value = SERVER
             self.assertTrue(wake.is_ready('127.0.0.1',48189))
             reply.read.return_value = b'not the host'
             self.assertFalse(wake.is_ready('127.0.0.1',48189))
@@ -116,6 +124,7 @@ class WakeTests(unittest.TestCase):
         """@brief A responding PC receives no wake request and a sender cannot wake itself."""
         args = argparse.Namespace(mac=MAC,via='mac',check='game',port=48189,timeout=2)
         with patch.object(wake,'load_peers',return_value=[HOME,GAME]), patch.object(wake,'send_remote') as send, \
+                patch.object(wake,'responds', return_value=False), \
                 patch.object(wake,'is_ready',side_effect=[True,False,True,False]):
             self.assertIn('already',wake.run(args))
             send.assert_not_called()
@@ -125,9 +134,122 @@ class WakeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 wake.run(args)
 
+    def test_discovery_port_match(self):
+        """@brief Do not confuse a dashboard, another host or stale port hints with Suncat."""
+        self.assertTrue(wake.game_stream(SERVER,48189))
+        self.assertFalse(wake.game_stream(SERVER,47989))
+        self.assertTrue(wake.game_stream(SERVER.replace(b'4818',b'4798'),47989))
+        for fixture in (SERVER+b'x', SERVER+b' '*32768, b'<!DOCTYPE root>'+SERVER, SERVER+b'\0',
+                        SERVER.replace(b'48184',b'47984'), SERVER.replace(b'200',b'404'),
+                        SERVER.replace(b'fixture',b''), SERVER.replace(b'</root>',b'<uniqueid>x</uniqueid></root>'),
+                        b'<root status_code="200"><hostname>A</hostname><appversion>1</appversion></root>'):
+            self.assertFalse(wake.game_stream(fixture,48189))
+
+    def test_sender_owner(self):
+        """@brief An explicitly selected home sender must still belong to the same personal account."""
+        def status(peer, me=SELF):
+            """@brief Return only test fixture data as a CLI would."""
+            data = json.dumps({'BackendState':'Running', 'Self':me, 'Peer':{'p':peer}}).encode()
+            return subprocess.CompletedProcess([],0,data,b'')
+        with patch.object(wake,'tailscale',return_value='tailscale'), patch.object(wake.subprocess,'run') as run:
+            run.return_value = status(HOME)
+            self.assertEqual(wake.load_peers(owned=True), [HOME])
+            for variation in ({'UserID':11}, {'Tags':['tag:pc']}, {'Expired':True}, {'ShareeNode':True},
+                              {'ID':SELF['ID']}, {'TailscaleIPs':SELF['TailscaleIPs']}):
+                run.return_value = status({**HOME, **variation})
+                self.assertEqual(wake.load_peers(owned=True), [])
+            for me in ({}, {**SELF,'Tags':['tag:mac']}, {**SELF,'UserID':0}, {**SELF,'TailscaleIPs':[]}):
+                run.return_value = status(HOME,me)
+                with self.assertRaises(ValueError):
+                    wake.load_peers(owned=True)
+            for changes in ({'HostName': [1]}, {'TailscaleIPs': ['bad',3]}, {'PeerAPIURL':'url'}):
+                run.return_value = status({**HOME,**changes})
+                with self.assertRaises(ValueError):
+                    wake.load_peers()
+
+    def test_awake_only(self):
+        """@brief An online PC without a stream receives no wake packet. Never ask for its MAC."""
+        args = argparse.Namespace(mac=None,via='mac',check='game',port=48189,timeout=2)
+        with patch.object(wake,'load_peers',return_value=[HOME,GAME]), patch.object(wake,'send_remote') as send, \
+                patch.object(wake,'responds',return_value=True), patch.object(wake,'wake_address') as prompt, \
+                patch.object(wake,'is_ready',side_effect=[False,False,False,True]):
+            with self.assertRaisesRegex(ValueError, "PC answers Tailscale"):
+                wake.run(args)
+            self.assertIn("already responding", wake.run(args))
+            send.assert_not_called()
+            prompt.assert_not_called()
+
+    def test_status_only(self):
+        """@brief Preview all three outcomes without changing the network or printing identifying details."""
+        output = StringIO()
+        with redirect_stdout(output), redirect_stderr(output), patch.object(wake,'load_peers',return_value=[GAME]), \
+                patch.object(wake,'is_ready',side_effect=[True,False,False,False]), \
+                patch.object(wake,'responds',side_effect=[True,False]), patch.object(wake,'wake_address') as prompt, \
+                patch.object(wake,'send_local') as local, patch.object(wake,'send_remote') as remote:
+            for expected in [0,1,1]:
+                self.assertEqual(wake.main(['--status','GamingPC']), expected)
+            for mock in (prompt,local,remote):
+                mock.assert_not_called()
+        for value in ("already responding","PC answers Tailscale","No reply from the PC"):
+            self.assertIn(value,output.getvalue())
+        for value in ("GamingPC","100.67",MAC):
+            self.assertNotIn(value,output.getvalue())
+
+    def test_ping_reply(self):
+        """@brief Require a current Tailscale reply matching the gaming peer. A stale flag is insufficient."""
+        with patch.object(wake,'tailscale',return_value='tailscale'), patch.object(wake.subprocess,'run') as run:
+            valid = example('DERP(ord)','87ms')
+            for data,expected in ((valid,True),("pong from 100.67.33.9 via DERP(sfo) in 50ms",True),
+                                  (valid.replace("33.9","33.8"),False),("timed out",False),("",False)):
+                run.return_value = subprocess.CompletedProcess([],0,data,'')
+                self.assertEqual(wake.responds('100.67.33.9'),expected)
+            self.assertEqual(run.call_args.args[0],['tailscale','ping','--until-direct=false','--c','1',
+                                                     '--timeout=2s','100.67.33.9'])
+            run.side_effect = subprocess.TimeoutExpired('ping',5)
+            self.assertFalse(wake.responds('100.67.33.9'))
+            with self.assertRaises(ValueError):
+                wake.responds("192.0.2.1")
+
+    def test_remote_change_and_warmup(self):
+        """@brief A sender change is a stop. A PC that wakes with its host stopped gets a specific message."""
+        args = argparse.Namespace(mac=MAC,via='mac',check='game',port=48189,timeout=1)
+        with patch.object(wake,'load_peers') as peers, patch.object(wake,'send_remote') as send, \
+                patch.object(wake,'responds',side_effect=[False,False,False,True]), \
+                patch.object(wake,'is_ready',return_value=False), patch.object(wake.time,'monotonic',side_effect=[1,3]):
+            for change in ({'ID':'changed'}, {'PeerAPIURL':['http://100.67.33.8:40404']}):
+                peers.side_effect = [[HOME,GAME],[{**HOME,**change}]]
+                with self.assertRaisesRegex(ValueError,"sender changed"):
+                    wake.run(args)
+            send.assert_not_called()
+            peers.side_effect = [[HOME,GAME],[HOME,GAME]]
+            with self.assertRaisesRegex(ValueError,"Wake was sent"):
+                wake.run(args)
+            send.assert_called_once_with(HOME,MAC)
+
+    def test_private_prompt_and_status_guard(self):
+        """@brief A MAC is optional only for interactive wake. Never interpret invalid status as a LAN send."""
+        output = StringIO()
+        with patch.object(wake.sys.stdin, 'isatty', return_value=True), \
+                patch.object(wake.getpass,'getpass',return_value=MAC) as prompt, \
+                patch.object(wake,'send_local') as send, redirect_stdout(output), redirect_stderr(output):
+            self.assertEqual(wake.main(['--lan']),0)
+            prompt.assert_called_once()
+            send.assert_called_once_with(MAC)
+            send.reset_mock()
+            for options in (['--status',''], ['--status','game','--lan'], ['--via',' '], ['--check','','--lan'],
+                            ['--status','game','--mac',MAC], ['--status','game','--port','48190']):
+                with self.assertRaises(SystemExit):
+                    wake.main(options)
+            send.assert_not_called()
+        self.assertNotIn(MAC,output.getvalue())
+        with patch.object(wake.sys.stdin,'isatty',return_value=False), patch.object(wake,'send_local') as send:
+            with self.assertRaises(ValueError):
+                wake.wake_address(None)
+            send.assert_not_called()
+
     @unittest.skipUnless(shutil.which('perl'), 'Mac helper requires Perl')
     def test_mac_helper(self):
-        """@brief Check the two pure Perl functions. Do not broadcast anything."""
+        """@brief Check the Mac helper without calling Tailscale, curl or a real network."""
         source = r'''
         require $ARGV[0];
         die 'bad address' unless ethernet('02-13-24-35-46-57') eq '021324354657';
@@ -135,12 +257,40 @@ class WakeTests(unittest.TestCase):
         my @e = find_sender($peer, 'home-mac');
         die 'wrong endpoint' unless $e[0] eq '100.67.33.8' && $e[1] == 43210;
         eval { ethernet('ff:ff:ff:ff:ff:ff') }; die 'broadcast allowed' unless $@;
+        eval { ethernet('02:13-24:35:46:57') }; die 'mixed allowed' unless $@;
         eval { find_sender($peer,'unknown') }; die 'unknown allowed' unless $@;
+        eval { find_sender($peer,'home-mac','100.67.33.8') }; die 'self-wake allowed' unless $@;
+        for my $key (qw(Expired ShareeNode Tags UserID ID Online)) {
+            my $copy=JSON::PP::decode_json($ARGV[1]);
+            $copy->{Peer}{p}{$key} = $key eq 'Tags' ? ['tag:x'] : $key eq 'ID' ? 'me' : $key eq 'Online' ? 0 : 1;
+            eval { find_sender($copy,'home-mac') }; die 'unsafe sender accepted' unless $@;
+        }
         $peer->{Peer}{p}{PeerAPIURL} = ['http://100.67.33.9:99'];
         eval { find_sender($peer,'home-mac') }; die 'mismatched peer' unless $@;
+        for my $wrong (qw(100.063.33.9 100.127.1.256 100.64.0.001 100.128.0.10 127.0.0.1)) {
+            die 'bad tail address' if tail_ip($wrong);
+        }
+        my $xml = $ARGV[2];
+        die 'missing response' unless suncat_reply($xml);
+        die 'too large' if suncat_reply($xml . (' ' x 32768));
+        die 'doctype accepted' if suncat_reply('<!DOCTYPE root>'.$xml);
+        $xml =~ s/48184/47984/g;
+        die 'mismatched ports' if suncat_reply($xml);
+        my @answers = (0, 0, 1);
+        my @host = (1, 0, 0, 0);
+        {
+            no warnings 'redefine';
+            local *main::ready = sub {shift @host};
+            local *main::answers = sub {shift @answers};
+            die 'healthy' unless check_pc('fixture');
+            die 'offline' if check_pc('fixture');
+            die 'offline' if check_pc('fixture');
+            eval { check_pc('fixture') };
+            die 'PC awake without app' unless $@ =~ /PC answers Tailscale/;
+        }
         '''
-        fixture = json.dumps({'BackendState':'Running','Peer':{'p': HOME}})
-        subprocess.run(['perl','-e',source,str(WAKE/'Wake.command'),fixture], check=True)
+        fixture = json.dumps({'BackendState':'Running','Self':SELF,'Peer':{'p': HOME}})
+        subprocess.run(['perl','-e',source,str(WAKE/'Wake.command'),fixture,SERVER.decode()], check=True)
 
 
 class RouteTests(unittest.TestCase):
