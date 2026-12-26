@@ -4,11 +4,13 @@ Suncat is a separate Apple silicon streaming client. It uses [Moonlight Qt 6.2.0
 
 This is a source preview. The build scripts do not install development tools, change system security or replace any app. The application is locally signed for development. There is no Developer ID signature or Apple notarization. Keep Gatekeeper enabled. For everyday use while testing, keep the stable [Moonlight client](https://github.com/moonlight-stream/moonlight-qt/releases).
 
-[Watch setup](https://raw.githubusercontent.com/szaneer/Suncat/suncat-mac/suncat/screens/mac-preview.mp4) · [Transcript](https://github.com/szaneer/Suncat/blob/suncat-mac/suncat/screens/mac-preview.vtt) · [Windows host](https://github.com/szaneer/Suncat/tree/suncat/suncat)
+[Source ZIP](https://raw.githubusercontent.com/szaneer/Suncat/818e52105338e450ed0e9e13c3f305dde50276e4/macos-source/0.1.0/Suncat-Mac-0.1.0-source.zip) · [Checksums](https://github.com/szaneer/Suncat/blob/818e52105338e450ed0e9e13c3f305dde50276e4/macos-source/0.1.0/SHA256SUMS) · [Watch setup](https://raw.githubusercontent.com/szaneer/Suncat/suncat-mac/suncat/screens/mac-preview.mp4) · [Transcript](https://github.com/szaneer/Suncat/blob/suncat-mac/suncat/screens/mac-preview.vtt) · [Windows host](https://github.com/szaneer/Suncat/tree/suncat/suncat)
 
 The video shows the actual Qt interface on an isolated Linux desktop. It connects to a local test host and hides the one-time code. Use the address on **Pair device** on your gaming PC. The loopback address in the test is only for the lab.
 
 ## Build on an Apple silicon Mac
+
+Download the source ZIP above or use the `suncat/macos` folder from this branch. If you have the ZIP, use `shasum -a 256 Suncat-Mac-0.1.0-source.zip` and compare it with the checksum before extracting.
 
 1. Use a native arm64 Terminal, a current macOS release supported by your Qt version, Apple's developer tools and macOS SDK, Python 3.9 or newer, and Git. Install Qt for macOS with Qt Quick, Quick Controls, SVG, qmake and macdeployqt. The preferred version is 6.11.2 in ~/Qt/6.11.2/macos. The project requires at least macOS 13 and the installed Qt release may need a newer OS.
 2. From this folder, run `bash Build-Suncat.command`. For another Qt 6.8–6.11 installation, use `bash Build-Suncat.command --qmake /path/to/macos/bin/qmake`. This creates a fresh build under ~/Library/Caches/io.github.szaneer.Suncat. The upstream build expects a path without spaces. Use `--work-parent` to choose another private build directory.

@@ -2,6 +2,7 @@
   <img src="suncat/macos/client/res/mark.png" width="72" alt="">
   <h1>Suncat for Mac</h1>
   <p>An Apple silicon game streaming client for Suncat and Sunshine.</p>
+  <a href="https://github.com/szaneer/Suncat/tree/suncat-releases/macos-source/0.1.0">Source package</a> ·
   <a href="suncat/macos/README.md">Build and connect</a> ·
   <a href="https://raw.githubusercontent.com/szaneer/Suncat/suncat-mac/suncat/screens/mac-preview.mp4">Watch the setup</a> ·
   <a href="suncat/screens/mac-preview.vtt">Transcript</a> ·
