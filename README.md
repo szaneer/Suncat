@@ -11,3 +11,9 @@ Source for every build is linked in its SOURCE.txt. Suncat uses GPLv3. Microsoft
 [Download the 0.1.0 source and setup video](macos-source/0.1.0) · [Build guide](https://github.com/szaneer/Suncat/tree/suncat-mac/suncat/macos)
 
 The Apple silicon developer preview builds from pinned Moonlight Qt sources. The package includes the changes and build scripts. No compiled Mac app is included.
+
+## Suncat Connect
+
+[Download the wake and route tools](connect/0.2.1) · [Read the guide](https://github.com/szaneer/Suncat/blob/suncat/suncat/wake/Readme.txt)
+
+Run a foreground status check on a Mac or Steam Deck. You can also request Wake-on-LAN from home or through another computer on Tailscale. Nothing installs in Windows.

@@ -1,0 +1,4 @@
+Suncat Connect 0.2.1 for Mac, SteamOS and Linux
+https://github.com/szaneer/Suncat/tree/d025263fb1f1ba3d67398bf12ad869be9979e4ab/suncat/wake
+https://github.com/szaneer/Suncat/blob/d025263fb1f1ba3d67398bf12ad869be9979e4ab/suncat/pack.py
+From that revision, run python3 suncat/pack.py --connect. The ZIP contains readable scripts and no saved addresses. Replace the examples with your own information locally. Keep the extracted files together.
