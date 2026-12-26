@@ -72,6 +72,34 @@ namespace Suncat {
             } while (Field<CancellationTokenSource>(window, "work") != null);
         }
 
+        /** @brief Exercise the native login strip with an inert browser substitute and no credentials. */
+        private void DashboardRetry() {
+            int retries = 0;
+            var viewer = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(17,21,27) };
+            using (var window = new Form { ClientSize = new Size(880, 460) })
+            using (var frame = new DashboardFrame(viewer, () => retries++)) {
+                window.Controls.Add(frame);
+                window.Show();
+                Application.DoEvents();
+                var strip = frame.Controls.OfType<Panel>().Single(panel => panel != viewer);
+                var action = strip.Controls.OfType<Button>().Single();
+                Check(!action.Visible && viewer.Visible, "retry is absent during setup");
+                Check(frame.Complete(false, 401, true, false), "do not close login window");
+                Application.DoEvents();
+                Check(viewer.Visible && action.Visible && action.Text == "Sign in again", "keep browser and offer retry");
+                Check(!viewer.Bounds.IntersectsWith(strip.Bounds), "login hint leaves the WebView unobstructed");
+                Check(!viewer.IsDisposed && retries == 0, "no automatic credential retry");
+                Check(frame.Complete(false, 0, false, true) && action.Visible, "cancel keeps explicit retry");
+                action.PerformClick();
+                Check(retries == 1, "one requested retry");
+                Check(frame.Complete(true, 200, false, false), "successful second navigation");
+                Application.DoEvents();
+                Check(!action.Visible && viewer.Bounds == frame.ClientRectangle, "successful login restores full view");
+                Check(!frame.Complete(false, 500, false, false), "server error remains an error");
+            }
+            Check(viewer.IsDisposed, "closing still disposes the private viewer");
+        }
+
         /** @brief Simulate failed panel discovery without touching a driver or starting a host. */
         private void PanelRecovery() {
             using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset))
@@ -132,6 +160,7 @@ namespace Suncat {
 
         /** @brief Exercise every transition before taking any screenshots. */
         private void Exercise() {
+            DashboardRetry();
             PanelRecovery();
             using (var page = new AccessWindow(new Access(), false, this)) {
                 page.Show(); Ready(page);

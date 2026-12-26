@@ -10,7 +10,9 @@ Choose **Start Suncat** and **Open dashboard**. A WebView2 window checks that th
 
 ## After the first upgrade
 
-Version 0.2.1 adds read-only display, signal and gamepad checks. Version 0.2.0 can stage this update directly. There is no change to the Sunshine version, Windows display driver, controller driver, access rules or account format.
+Version 0.2.2 keeps the built-in dashboard open while Windows asks for your Suncat login. If you dismiss the prompt, choose **Sign in again** in the dashboard window. Your login stays in the private WebView2 session. The launcher never handles the password. Keep an existing working browser tab open until you have verified sign-in.
+
+Versions 0.2.0 and 0.2.1 can stage this update directly. It includes the read-only display, signal and gamepad checks from 0.2.1. There is no change to the Sunshine version, Windows display driver, controller driver, access rules or account format.
 
 - **Check for updates when Suncat opens** checks a signed metadata record of up to 2 KiB at GitHub. Disable it for manual checks. GitHub receives normal HTTPS request information including your IP address and the Suncat version. There are no device identifiers, account details, game names or session data in the request. No check is scheduled when the launcher is closed.
 - **Check now** retries the same read. An offline check leaves your installation usable.

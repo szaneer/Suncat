@@ -15,11 +15,13 @@ namespace Suncat {
     /** @brief Do not share browser state, certificate decisions or login information with other apps. */
     internal sealed class DashboardView : IDashboard {
         private readonly WebView2 view; ///< Managed browser, created only on explicit open.
+        private readonly DashboardFrame frame; ///< Keeps the live browser during a login challenge.
+        private string destination; ///< Fixed local route selected by the launcher at open time.
         private readonly string profile; ///< Suncat-only WebView2 data directory.
         private readonly Action<string> failure, pairing; ///< Fixed UI actions. No host objects exposed to JavaScript.
         private DashboardPin pin; ///< Bound to this window's specific Sunshine listener.
         private bool failed, disposed; ///< No more messages after the pin fails or the window closes.
-        public Control Control { get { return view; } } ///< Content of the dashboard window.
+        public Control Control { get { return frame; } } ///< Content of the dashboard window.
 
         /** @brief Create the empty control before any browser content can start loading. */
         internal DashboardView(Package paths, Action<string> onError, Action<string> onPairing) {
@@ -28,6 +30,16 @@ namespace Suncat {
             pairing = onPairing;
             view = new WebView2 { Dock = DockStyle.Fill, AccessibleName = "Suncat dashboard",
                 DefaultBackgroundColor = Color.FromArgb(17, 21, 27), AllowExternalDrop = false };
+            frame = new DashboardFrame(view, RetryLogin);
+        }
+
+        /** @brief Retry only after the user's click, never by timer or by following an HTTP response URL. */
+        private void RetryLogin() {
+            if (disposed || failed) return;
+            if (pin == null || !pin.Allows(destination)) { Fail(DashboardPin.Mismatch); return; }
+            try { view.CoreWebView2.Navigate(destination); }
+            catch (InvalidOperationException) { Fail("Close and reopen the dashboard to sign in again."); }
+            catch (COMException) { Fail("Close and reopen the dashboard to sign in again."); }
         }
 
         /** @brief Surface a single recoverable error without an interstitial, bypass button or redirect. */
@@ -60,7 +72,8 @@ namespace Suncat {
         /** @brief Restrict all page requests and browser prompts to the same verified process and origin. */
         public async Task Open(DashboardPin identity, string route) {
             pin = identity;
-            if (!pin.Allows(HostConfig.Dashboard + route)) throw new InvalidDataException(DashboardPin.Mismatch);
+            destination = HostConfig.Dashboard + route;
+            if (!pin.Allows(destination)) throw new InvalidDataException(DashboardPin.Mismatch);
             var environment = await CoreWebView2Environment.CreateAsync(null, profile);
             if (disposed) return;
             var options = environment.CreateCoreWebView2ControllerOptions();
@@ -92,9 +105,10 @@ namespace Suncat {
             };
             web.BasicAuthenticationRequested += (s, e) => {
                 // Let the runtime present its own login dialog. The launcher never reads credentials.
-                if (failed || !pin.Allows(e.Uri) || String.IsNullOrEmpty(e.Challenge) ||
-                    !e.Challenge.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase))
+                if (disposed || failed || !DashboardNavigation.MayPrompt(pin, e.Uri, e.Challenge)) {
                     e.Cancel = true;
+                    Fail("Blocked an unexpected sign-in request. Close and reopen the dashboard.");
+                }
             };
             web.ServerCertificateErrorDetected += VerifyServer;
             web.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
@@ -118,15 +132,16 @@ namespace Suncat {
                   catch (COMException) { /* Non-string message. */ }
             };
             web.NavigationCompleted += (s, e) => {
-                // WebView2 can signal the initial name/issuer error BEFORE the pin callback.
-                if (e.IsSuccess || SelfSigned(e.WebErrorStatus) ||
-                    e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
-                if (e.HttpStatusCode == 401 || e.WebErrorStatus == CoreWebView2WebErrorStatus.ValidAuthenticationCredentialsRequired)
-                    Fail("You’re signed out. Open the dashboard again to sign in with your Suncat account.");
-                else Fail("Couldn’t open the dashboard. Check the launcher for the host status, then try again.");
+                if (disposed || failed) return;
+                // WebView2 reports unsuccessful navigation BEFORE either a certificate decision or a Basic prompt.
+                var status = e.WebErrorStatus;
+                if (!frame.Complete(e.IsSuccess, e.HttpStatusCode,
+                    status == CoreWebView2WebErrorStatus.ValidAuthenticationCredentialsRequired,
+                    SelfSigned(status) || status == CoreWebView2WebErrorStatus.OperationCanceled))
+                    Fail("Couldn’t open the dashboard. Check the launcher for the host status, then try again.");
             };
             web.ProcessFailed += (s, e) => Fail("The dashboard window stopped responding. Close and reopen it from Suncat.");
-            web.Navigate(HostConfig.Dashboard + route);
+            web.Navigate(destination);
         }
 
         /** @brief Only fixed-format UI requests may be sent back to the pinned page. */
@@ -146,6 +161,6 @@ namespace Suncat {
         public void Review(string id) { Send("review-pairing:" + id); }
 
         /** @brief Release the private session when the dashboard closes. */
-        public void Dispose() { disposed = true; view.Dispose(); }
+        public void Dispose() { disposed = true; frame.Dispose(); }
     }
 }

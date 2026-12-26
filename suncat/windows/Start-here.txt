@@ -1,14 +1,19 @@
-Suncat 0.2.1  |  Windows 11 x64 preview
+Suncat 0.2.2  |  Windows 11 x64 preview
 
 Coming from 0.1.2 or earlier? Wait until your stream ends. Keep another
 way in if connecting remotely. Stop the host and exit the old launcher.
-Open this copy and look for Suncat 0.2.1. Keep your existing Suncat folder.
+Open this copy and look for Suncat 0.2.2. Keep your existing Suncat folder.
 Your account, settings, paired devices and driver installations stay in place.
 
 The EXE has no Windows publisher signature. Verify it against the SHA-256
 published with this build and review the source before running it. Do not
 disable SmartScreen, antivirus or firewall protections. Use a local build if
 your PC blocks this preview.
+
+Already on 0.2.0 or 0.2.1? Use Updates & repair, Check now, then Update.
+Finish streaming, stop the host, exit Suncat and reopen the same launcher.
+The dashboard now keeps the sign-in prompt open. If you dismiss the prompt,
+choose Sign in again. Your credentials stay inside the private WebView.
 
 Optional. Run Suncat-Check.cmd for a local hardware, wake and host summary.
 It does not change any settings. Check Windows Power Management and firmware

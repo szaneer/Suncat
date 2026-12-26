@@ -37,11 +37,36 @@ namespace Suncat {
             Console.WriteLine("Accepted exact loopback certificate.");
         }
 
+        /** @brief Replay the documented navigation failure before the Basic authentication prompt and final success. */
+        private static void LoginSequence(DashboardPin pin) {
+            var flow = new DashboardNavigation();
+            Require(!flow.Waiting && flow.Complete(false, 0, false, true), "certificate decision precedes challenge");
+            Require(!flow.Waiting, "no retry during certificate check");
+            Require(flow.Complete(false, 401, true, false) && flow.Waiting, "initial 401 keeps login open");
+            Require(flow.Complete(false, 0, false, true) && flow.Waiting, "interrupted login allows retry");
+            Require(flow.Complete(false, 401, false, false) && flow.Waiting, "repeated 401 keeps login open");
+            Require(flow.Complete(true, 200, false, false) && !flow.Waiting, "successful document clears retry");
+            Require(flow.Complete(false, 0, true, false) && flow.Waiting, "runtime challenge without HTTP code");
+            Require(!flow.Complete(false, 403, false, false), "permission refusal is terminal");
+            Require(!new DashboardNavigation().Complete(false, 0, false, false), "unreachable is terminal");
+            Require(!new DashboardNavigation().Complete(false, 407, false, false), "proxy challenge is terminal");
+            string prompt = "Basic realm=\"Sunshine Gamestream Host\", charset=\"UTF-8\"";
+            Require(DashboardNavigation.MayPrompt(pin, HostConfig.Dashboard, prompt), "pinned Sunshine login");
+            Require(DashboardNavigation.MayPrompt(pin, "https://127.0.0.1:48190", "basic"), "authority without root slash");
+            Require(DashboardNavigation.MayPrompt(pin, HostConfig.Dashboard + "pin", prompt), "pinned pairing login");
+            foreach (var challenge in new string[] { null, "", "basicx", "NTLM", "Bearer test", "Digest realm=\"Sunshine\"" })
+                Require(!DashboardNavigation.MayPrompt(pin, HostConfig.Dashboard, challenge), "unsupported auth method");
+            foreach (var uri in new string[] { null, "", "https://127.0.0.1:48190.invalid", "https://127.0.0.1:48190@evil.invalid/",
+                "http://127.0.0.1:48190", "https://localhost:48190/", "https://127.0.0.1:48189/", "https://[::1]:48190/" })
+                Require(!DashboardNavigation.MayPrompt(pin, uri, prompt), "untrusted login origin");
+        }
+
         /** @brief Match the pinned certificate, expected origin, exact process, and valid dates together. */
         private static void WindowTrust(string root) {
             bool owner = true;
             var pin = new DashboardPin(PublicPem, () => owner);
             const string admin = HostConfig.Dashboard;
+            LoginSequence(pin);
             Require(pin.Matches(admin, PublicPem.Replace("\n", "\r\n")), "match public leaf");
             Require(pin.Allows(admin + "welcome") && pin.Allows(admin + "pin?id=2"), "private dashboard");
             Require(!pin.Matches(admin, "garbage") && !pin.Matches(admin, PublicPem + PublicPem), "malformed or chained PEM");
@@ -52,6 +77,7 @@ namespace Suncat {
             Require(!pin.ValidAt(new DateTime(2010, 1, 1)) && !pin.ValidAt(new DateTime(2101, 1, 1)), "certificate time bounds");
             owner = false;
             Require(!pin.Matches(admin, PublicPem), "wrong server process");
+            Require(!DashboardNavigation.MayPrompt(pin, admin, "Basic"), "no login after process changes");
             owner = true;
             foreach (var uri in new string[] { "https://127.0.0.1/", "http://127.0.0.1:48190/", "https://localhost:48190/",
                 "https://127.0.0.1:48189/", "https://127.0.0.1:48190@x/", "https://127.0.0.1.invalid:48190/",

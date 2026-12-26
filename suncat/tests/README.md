@@ -2,6 +2,14 @@
 
 Run commands from the repository root in a development checkout. Use separate, disposable test identities and displays. Never copy real PC settings, PINs, passwords, logs or controller data into a test. None of these commands should target an existing gaming host.
 
+## Changes in 0.2.2
+
+WebView2 reports an unsuccessful navigation during an HTTP Basic challenge, before it presents the credential dialog. See Microsoft's [WebErrorStatus](https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2weberrorstatus) and [BasicAuthenticationRequested](https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2.basicauthenticationrequested) documentation.
+
+The launcher tests exercise the intermediate 401 and SDK status, repeated challenges, interrupted loads, blocked origins and schemes, retry and successful sign-in. The native form fixture checks focus, layout and the retry button with a substitute browser. Neither test runs the Windows WebView2 Runtime.
+
+On Windows, use a disposable local account on the test host and open the dashboard from a fresh launcher process. Check that a native prompt appears and the dashboard stays open. Cancel it, choose **Sign in again** and sign in. The retry bar should disappear, Overview should load and closing and reopening the private window should work. Also try opening the pairing view from the tray. A different certificate, a foreign process listening on the same port or an external redirect must still be blocked. Never capture the login or a pairing code in test artifacts.
+
 ## Changes in 0.2.1
 
 The dashboard tests use synthetic active and ended Windows sessions. They distinguish 10-bit SDR from HDR, compare 32 Hz and fractional refresh rates with desired modes, exclude encoder probes and track individual gamepad errors. Switching comparison targets must not send a configuration write. Check the small-screen layouts and the separate gamepad installation and connection messages.
