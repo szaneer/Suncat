@@ -20,14 +20,16 @@ namespace Suncat {
             return "'" + value.Replace("'", "''") + "'";
         }
 
-        /** @brief Generate the reviewable rules from the known path, LAN switch and one peer per selected VPN.
+        /** @brief Generate narrow rules from the known path, LAN switch and explicitly selected peers.
          * No command, host name, port range or script is accepted from the network.
          */
-        internal static string Rules(string executable, string userSid, bool lan, string tailnet, string tunnel = "", string local = "", string peer = "") {
+        internal static string Rules(string executable, string userSid, bool lan, string tailnet, string tunnel = "", string local = "", string peer = "", string second = "") {
             if (!Regex.IsMatch(userSid, @"\AS-1-[0-9]+(?:-[0-9]+)+\z"))
                 throw new ArgumentException("Cannot identify the Windows account.");
             if (!String.IsNullOrEmpty(tailnet) && !HostConfig.Address(tailnet, true))
-                throw new ArgumentException("Use your Deck's exact Tailscale IPv4 address, starting with 100.64 through 100.127.");
+                throw new ArgumentException("Use the device’s exact Tailscale IPv4 address, starting with 100.64 through 100.127.");
+            if (!String.IsNullOrEmpty(second) && (String.IsNullOrEmpty(tailnet) || second == tailnet || !HostConfig.Address(second, true)))
+                throw new ArgumentException("The second Tailscale address must identify a different device.");
             bool wire = !String.IsNullOrEmpty(tunnel) || !String.IsNullOrEmpty(local) || !String.IsNullOrEmpty(peer);
             if (wire && !VpnStatus.ValidWire(tunnel, local, peer))
                 throw new ArgumentException("Choose an active WireGuard tunnel and the Deck's private IPv4 address.");
@@ -58,7 +60,8 @@ namespace Suncat {
             script.Append("try { ");
             if (lan) Add(script, stem, "LAN", "-Profile Private -InterfaceType Wired -RemoteAddress LocalSubnet");
             if (!String.IsNullOrEmpty(tailnet)) {
-                Add(script, stem, "Deck", "-Profile Any -InterfaceAlias 'Tailscale' -RemoteAddress " + Literal(tailnet));
+                Add(script, stem, "Deck", "-Profile Any -InterfaceAlias 'Tailscale' -RemoteAddress " +
+                    Literal(tailnet) + (String.IsNullOrEmpty(second) ? "" : "," + Literal(second)));
             }
             if (wire) Add(script, stem, "Wire", "-Profile Any -InterfaceAlias " + Literal(tunnel) +
                 " -LocalAddress " + Literal(local) + " -RemoteAddress " + Literal(peer));
@@ -83,7 +86,7 @@ namespace Suncat {
             string script;
             using (var account = WindowsIdentity.GetCurrent())
                 script = Rules(package.Exe, account.User.Value, access.Ethernet, access.Deck,
-                    access.WireTunnel, access.WireLocal, access.WirePeer);
+                    access.WireTunnel, access.WireLocal, access.WirePeer, access.Second);
             var ps = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
             var info = new ProcessStartInfo(ps, "-NoLogo -NoProfile -NonInteractive -Command \"" + script + "\"") {
                 UseShellExecute = true, Verb = "runas", WorkingDirectory = Environment.SystemDirectory

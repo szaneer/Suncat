@@ -67,7 +67,12 @@ namespace Suncat {
                 Reject<ArgumentException>(() => Firewall.Rules(exe, sid, false, "", bad, "10.4.5.1", "10.4.5.2"), "unsafe interface alias");
             foreach (string bad in new [] {"", "10.4.5.1", "8.8.8.8", "100.80.0.1", "0.0.0.0/0", "*", "host", "192.168.4.1/24", "10.4.1.2\n"})
                 Reject<ArgumentException>(() => Firewall.Rules(exe, sid, false, "", "vpn", "10.4.5.1", bad), "unsafe wire address");
-            File.WriteAllText("fixture-rules.ps1", both, Package.Utf8);
+            string two = Firewall.Rules(exe, sid, true, "100.99.1.15", "deck-us", "10.47.0.1", "10.47.0.2", "100.87.23.6");
+            Require(two.Contains("-RemoteAddress '100.99.1.15','100.87.23.6'") && !two.Contains("48190"), "two exact Tailscale nodes");
+            foreach (string bad in new[] { "100.99.1.15", "100.99.1.12/32", "100.87.23.7,100.87.23.6", "10.4.5.6", "100.99.1.1'" })
+                Reject<ArgumentException>(() => Firewall.Rules(exe, sid, true, "100.99.1.15", second:bad), "unsafe second device");
+            Reject<ArgumentException>(() => Firewall.Rules(exe, sid, true, "", second:"100.67.88.77"), "no second-only device");
+            File.WriteAllText("fixture-rules.ps1", two, Package.Utf8);
         }
 
         /** @brief Verify package allowlists, local interface discovery and narrow peer suggestions. */
@@ -123,6 +128,10 @@ namespace Suncat {
             File.WriteAllText(path, "LAN\r\n100.74.1.2");
             var access = Access.Read(package);
             Require(access.Ethernet && !access.Wire && access.Deck == "100.74.1.2", "legacy settings");
+            access.Second = "100.77.21.1";
+            access.Write(package);
+            access = Access.Read(package);
+            Require(!access.Wire && access.Second == "100.77.21.1", "two Tailscale devices without WireGuard");
             access.WireTunnel = "deck-us"; access.WireLocal = "10.47.0.1"; access.WirePeer = "10.47.0.2";
             access.Write(package);
             access = Access.Read(package);
@@ -131,6 +140,7 @@ namespace Suncat {
             access.Ethernet = false;
             Require(access.Address("192.168.1.4", state) == state.TailIp, "prefer Tailscale when away");
             var hints = access.Meta(state);
+            Require(access.Second == "100.77.21.1" && !hints.Contains(access.Second), "second device retained only on this PC");
             Require(hints.Contains("100.80.1.2") && hints.Contains("10.47.0.1") && hints.Contains("suncat-route"), "host hints");
             Require(!hints.Contains("deck-us") && !hints.Contains(access.Deck) && !hints.Contains(access.WirePeer), "no peer or alias hint");
             access.Deck = "";
@@ -256,6 +266,8 @@ namespace Suncat {
                     config.Replace("lan_encryption_mode = 2","lan_encryption_mode = 1"),
                     config.Replace("address_family = ipv4","address_family = both"),
                     config + "csrf_allowed_origins = [https://example.invalid]",
+                    config + "cert = redirected.pem",
+                    config + "pkey = redirected.pem",
                     config + "bind_address = 0.0.0.0"
                 }) {
                 File.WriteAllText(package.DesktopConfig, unsafeConfig);
@@ -269,6 +281,7 @@ namespace Suncat {
             Reject<InvalidDataException>(() => HostConfig.CheckProfile(package.DesktopConfig), "duplicate option");
             File.AppendAllText(package.Exe, "test corruption");
             Reject<InvalidDataException>(package.VerifyBinary, "changed executable");
+            RepairTests(package, archive);
         }
 
         /** @brief Capture the real .NET setup forms in an isolated Xvfb session. */
@@ -294,6 +307,14 @@ namespace Suncat {
         /** @brief Run in a new local test directory. No game, application or credentials are needed. */
         [STAThread]
         public static void Main(string[] argv) {
+            if (argv.Length == 3 && argv[0] == "--signed") {
+                SignedDelivery(argv[1], argv[2]);
+                return;
+            }
+            if (argv.Length == 3 && argv[0] == "--tls") {
+                LocalTls(argv[1], Int32.Parse(argv[2]));
+                return;
+            }
             if (argv.Length == 3 && argv[0] == "--msi") {
                 using (var tail = File.OpenRead(argv[1]))
                 using (var wire = File.OpenRead(argv[2])) {
@@ -317,6 +338,8 @@ namespace Suncat {
                 PrivateNetworks(root);
                 Routes();
                 MonitorRules();
+                WindowTrust(root);
+                UpdateTests(root);
                 Install(root, Path.GetFullPath(argv[0]));
                 Console.WriteLine("Passed " + checks + " Suncat installer assertions.");
             } finally { Directory.Delete(root, true); }

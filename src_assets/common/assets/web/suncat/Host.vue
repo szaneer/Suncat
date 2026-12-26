@@ -1,7 +1,7 @@
 <script setup>
 /**
  * @file Authenticated Suncat dashboard. All network calls terminate at this Sunshine host.
- * Poll only while the console is visible. No timers participate in capture or encoding.
+ * While hidden, the native viewer can refresh only the small list of pending requests.
  */
 import { computed, ref, shallowRef, onMounted, onBeforeUnmount } from 'vue'
 import {
@@ -13,7 +13,7 @@ import {
 } from '@lucide/vue'
 import { appearance, choose } from './appearance.js'
 import { api, removeApp, saveSettings } from './api.js'
-import { readHost, encoderName, profiles, displayName, steamApp, addressFor, tailnetAddress, wireAddress, enabled } from './model.js'
+import { readHost, encoderName, profiles, displayName, steamApp, addressFor, tailnetAddress, wireAddress, enabled, friendlyName } from './model.js'
 import Scene from './Scene.vue'
 import Performance from './Performance.vue'
 import Settings from './Settings.vue'
@@ -41,6 +41,12 @@ const port = computed(() => config.value.port || '47989')
 const lan = document.querySelector('meta[name="suncat-address"]')?.content || ''
 const address = computed(() => lan || (config.value.bind_address && config.value.bind_address !== '0.0.0.0' ? config.value.bind_address : ''))
 const hint = name => document.querySelector('meta[name="suncat-' + name + '"]')?.content ?? ''
+const localOnly = hint('local-only') === '1'
+const viewer = hint('managed') === '1' && !localOnly ? window.chrome?.webview : null
+const requested = ref('')
+// Sunshine lists pending requests in expiry order, oldest first.
+const latest = computed(() => requests.value.at(-1))
+let checkingPairs = false
 const routes = {
   tail: tailnetAddress(hint('tail')) ? hint('tail') : '',
   wire: wireAddress(hint('wire')) ? hint('wire') : '',
@@ -48,15 +54,16 @@ const routes = {
 }
 if (['tail','wire'].includes(hint('route')) && routes[hint('route')]) routes.first = hint('route')
 const endpoints = computed(() => [
-  {name:'At home', value:routes.first === 'home' ? addressFor(address.value, port.value) : ''},
+  {name:'At home', value:routes.first === 'home' && hint('home') !== 'off' ? addressFor(address.value, port.value) : ''},
   {name:'Tailscale', value:addressFor(routes.tail, port.value)},
+  {name:'Tailscale', value:!routes.tail && tailnetAddress(hint('detected-tail')) ? addressFor(hint('detected-tail'), port.value) : '', detected:true},
   {name:'WireGuard', value:addressFor(routes.wire, port.value)},
 ].filter(item => item.value))
 const endpoint = computed(() => endpoints.value[0]?.value ?? '')
 const display = computed(() => displayName(host.value.displays, config.value.output_name))
 const active = computed(() => host.value.sessions > 0 && !offline.value)
 const failed = computed(() => host.value.fatal && !active.value)
-const heading = computed(() => offline.value ? 'Host unreachable' : active.value ? 'Streaming now' :
+const heading = computed(() => offline.value ? 'Host unreachable' : localOnly ? 'Dashboard only' : active.value ? 'Streaming now' :
   failed.value ? 'Check your host' : !host.value.backend ? 'Host online' : 'Ready to stream')
 const privacy = computed(() => config.value.origin_web_ui_allowed === 'pc' ? 'Local admin' :
   config.value.origin_web_ui_allowed === 'wan' ? 'Remote admin' : 'LAN admin')
@@ -94,7 +101,7 @@ async function refresh(full = true) {
       activity ? api('logs').catch(() => '') : null,
     ])
     if (stopped || ticket !== seq) return
-    requests.value = req.pairings || []
+    received(req.pairings)
     if (data) {
       const [options, clients, library] = data
       config.value = options
@@ -126,6 +133,41 @@ async function refresh(full = true) {
   }
 }
 
+/** @brief Only a pending request ID, bounded address and untrusted label reach the Windows tray. */
+function received(entries) {
+  requests.value = Array.isArray(entries) ? entries : []
+  if (!viewer) return
+  if (!requests.value.length) {
+    viewer.postMessage('no-pairing')
+    return
+  }
+  const request = latest.value
+  if (!/^[0-9a-f]{32}$/.test(request.id) || !/^[0-9.]{7,15}$/.test(request.address)) return
+  const name = friendlyName(request).replace(/[^a-zA-Z0-9 _()-]/g, '').trim().slice(0,42)
+  viewer.postMessage(['pair', request.id, request.address, name].join('|'))
+}
+
+/** @brief The native viewer can ask only for a pending-list refresh or for a review, never approval. */
+async function nativeMessage(event) {
+  if (!viewer || stopped || busy.value || typeof event.data !== 'string') return
+  if (event.data === 'check-pairing') {
+    if (checkingPairs || (!document.hidden && document.hasFocus()) || dialog.value === 'confirm') return
+    checkingPairs = true
+    const ticket = seq
+    try {
+      const data = await api('pin')
+      if (!stopped && ticket === seq) received(data.pairings)
+    } catch { /* The normal foreground refresh reports a disconnected host. */ }
+    finally { checkingPairs = false }
+    return
+  }
+  const match = /^review-pairing:([a-f0-9]{32})?$/.exec(event.data)
+  if (!match || (dialog.value && dialog.value !== 'pair')) return
+  requested.value = match[1] || ''
+  if (dialog.value !== 'pair') open('pair')
+  else refresh(false)
+}
+
 /** @brief Navigate without silently discarding unsaved encoder or display edits. */
 function navigate(to) {
   if (page.value === to) return
@@ -149,6 +191,7 @@ function open(name, payload = null) {
 /** @brief Clear transient modal state, including the direct /pin route. */
 function close() {
   dialog.value = error.value = ''
+  requested.value = ''
   pending.value = null
   if (/^\/pin\/?$/.test(location.pathname)) history.replaceState(null, '', '/')
 }
@@ -274,6 +317,7 @@ onMounted(() => {
   if (navigation.some(([id]) => id === location.hash.slice(1))) page.value = location.hash.slice(1)
   try { saved.value = !!sessionStorage.getItem('suncat-restart') } catch { /* No storage. */ }
   document.addEventListener('visibilitychange', visibility)
+  viewer?.addEventListener('message', nativeMessage)
   refresh()
 })
 onBeforeUnmount(() => {
@@ -281,6 +325,7 @@ onBeforeUnmount(() => {
   clearTimeout(toastTimer)
   clearTimeout(pollTimer)
   document.removeEventListener('visibilitychange', visibility)
+  viewer?.removeEventListener('message', nativeMessage)
 })
 </script>
 
@@ -314,8 +359,9 @@ onBeforeUnmount(() => {
         <RefreshCw/>{{ active ? 'Settings saved. Disconnect before restarting.' : 'Restart the host to apply saved settings.' }}
         <button @click="open('restart')" class="text" :disabled="active || offline">Restart</button>
       </div>
-      <div v-if="requests.length && page !== 'overview'" class="banner">
-        <MonitorSmartphone/>Pairing request waiting
+      <div v-if="requests.length && !localOnly" class="banner" role="status">
+        <MonitorSmartphone/><span>Pairing request from <strong><bdi>{{ friendlyName(latest) }}</bdi></strong> · {{ latest.address }}
+        <template v-if="requests.length > 1"> and {{ requests.length - 1 }} more</template></span>
         <button @click="open('pair')" class="text">Review <ArrowRight/></button>
       </div>
 
@@ -327,6 +373,7 @@ onBeforeUnmount(() => {
               <div class="hostname"><span :class="['dot',{bad:offline || failed}]"/>{{ hostName }}</div>
               <h1 aria-live="polite">{{ heading }}</h1>
               <p v-if="offline">Start the host on your gaming PC and try again.</p>
+              <p v-else-if="localOnly">Streaming is off. Stop the dashboard in the launcher, then start Suncat when you’re ready to play.</p>
               <p v-else-if="failed">Sunshine reported a startup error. Check the display and encoder.</p>
               <p v-else-if="active">{{ host.codec || 'Video' }}{{ host.color ? ' · ' + host.color : '' }}{{ host.audio ? ' · Audio ' + host.audio : '' }} · Connected at {{ host.connectedAt.slice(11,16) }}</p>
               <p v-else-if="requests.length">A Moonlight device is waiting for your approval.</p>
@@ -334,11 +381,12 @@ onBeforeUnmount(() => {
               <p v-else>Pair a Moonlight device to start playing.</p>
               <div class="hero-actions">
                 <button v-if="offline" class="primary" @click="refresh()"><RefreshCw/>Retry</button>
+                <button v-else-if="localOnly" class="primary" @click="navigate('settings')"><Settings2/>Host settings</button>
                 <button v-else-if="failed" class="primary" @click="open('health')"><Activity/>Diagnostics</button>
                 <button v-else-if="active && !requests.length" class="secondary" @click="open('confirm',{kind:'end', title:'End the session?', description:'Save your game first. Sunshine will close the running app and may disconnect all players.'})"><Unplug/>End session</button>
                 <button v-else class="primary" @click="open('pair')"><Plus v-if="!requests.length"/><Link2 v-else/>{{ requests.length ? 'Review request' : 'Pair device' }}</button>
-                <button v-if="endpoint" class="address" title="Copy Moonlight address" @click="copyAddress">{{ endpoint }} <Copy/></button>
-                <button v-else class="text guide" @click="open('connect')">Connection guide <ChevronRight/></button>
+                <button v-if="endpoint && !localOnly" class="address" title="Copy Moonlight address" @click="copyAddress">{{ endpoint }} <Copy/></button>
+                <button v-else-if="!localOnly" class="text guide" @click="open('connect')">Connection guide <ChevronRight/></button>
               </div>
             </div>
           </div>
@@ -365,7 +413,7 @@ onBeforeUnmount(() => {
           <section class="panel pad companions">
             <div class="row"><h2>Paired devices <span class="count">{{devices.length}}</span></h2>
               <button v-if="devices.length" class="text" @click="navigate('devices')">Manage <ChevronRight/></button>
-              <button v-else class="icon" aria-label="Add a device" :disabled="offline" @click="open('pair')"><Plus/></button>
+              <button v-else class="icon" aria-label="Add a device" :disabled="offline || localOnly" @click="open('pair')"><Plus/></button>
             </div>
             <div class="empty" v-if="!devices.length">
               <div class="empty-icon"><MonitorSmartphone/></div>
@@ -379,7 +427,7 @@ onBeforeUnmount(() => {
                 <span v-if="d.enabled!==false" class="tag"><ShieldCheck/>Allowed</span><ChevronRight/>
               </button>
             </div>
-            <button v-if="devices.length && devices.length<3" class="dashed" :disabled="offline" @click="open('pair')"><Plus/> Pair another device</button>
+              <button v-if="devices.length && devices.length<3 && !localOnly" class="dashed" :disabled="offline" @click="open('pair')"><Plus/> Pair another device</button>
           </section>
         </div>
         <div v-if="controllerMissing" class="banner amber"><CircleAlert/> No compatible gamepad driver detected.
@@ -387,10 +435,10 @@ onBeforeUnmount(() => {
       </template>
 
       <template v-else-if="page==='devices'">
-        <div class="page-title"><h1>Devices</h1><button class="primary" :disabled="offline" @click="open('pair')"><Plus/> Pair device</button></div>
+        <div class="page-title"><h1>Devices</h1><button class="primary" :disabled="offline || localOnly" @click="open('pair')"><Plus/> Pair device</button></div>
         <section class="panel pad">
           <h2>Paired devices <span class="count">{{devices.length}}</span></h2>
-          <div class="empty" v-if="!devices.length"><MonitorSmartphone class="big"/><strong>No paired devices</strong><p>Start pairing in Moonlight, then enter the PIN here.</p></div>
+          <div class="empty" v-if="!devices.length"><MonitorSmartphone class="big"/><strong>No paired devices</strong><p>{{ localOnly ? 'Start the streaming host before pairing.' : 'Start pairing in Moonlight, then enter the PIN here.' }}</p></div>
           <div class="list">
             <div v-for="d in devices" :key="d.uuid" class="item">
               <span class="tile"><component :is="deviceIcon(d.name)"/></span>
@@ -437,7 +485,8 @@ onBeforeUnmount(() => {
     </div>
   </footer>
 
-  <Pairing v-if="dialog==='pair' && !loading" :requests="requests" :name="hostName" :endpoints="endpoints" :offline="offline" @close="close" @complete="paired" @refresh="refresh()"/>
+  <Pairing v-if="dialog==='pair' && !loading && !localOnly" :requests="requests" :name="hostName" :endpoints="endpoints" :offline="offline"
+    :requested="requested" :managed="hint('managed') === '1'" @close="close" @complete="paired" @refresh="refresh()"/>
   <Target v-if="dialog==='target'" :profile="target" :address="address" :routes="routes" :port="port" :apps="apps" :codecs="host.codecs" @close="close"/>
   <Modal v-if="dialog==='confirm'" :title="pending.title" :busy="busy" @close="close">
     <strong v-if="pending.value" class="break">{{pending.value.name}}</strong><p>{{ pending.description }}</p>

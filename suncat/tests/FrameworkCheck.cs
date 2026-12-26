@@ -22,7 +22,9 @@ namespace Suncat {
                 throw new InvalidDataException("Invalid framework assembly name.");
             AssemblyDefinition file;
             if (!loaded.TryGetValue(name.Name, out file)) {
-                string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "net48", name.Name + ".dll");
+                string directory = name.Name == "Microsoft.Web.WebView2.Core" ||
+                    name.Name == "Microsoft.Web.WebView2.WinForms" ? "webview" : "net48";
+                string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, directory, name.Name + ".dll");
                 file = AssemblyDefinition.ReadAssembly(path, new ReaderParameters { AssemblyResolver = this });
                 loaded.Add(name.Name, file);
             }

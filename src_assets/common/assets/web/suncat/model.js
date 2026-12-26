@@ -214,12 +214,20 @@ export function steamApp(title, id) {
   return { index: -1, name, cmd: 'steam://rungameid/' + id, 'auto-detach': true, 'wait-all': true }
 }
 
+/** @brief A reported name is a convenience label, never an authenticated identity. */
+export function friendlyName(request) {
+  if (!request) return ''
+  const label = String(request.name || '').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '').trim()
+  return ['roth','unknown',''].includes(label.toLowerCase()) || new TextEncoder().encode(label).length > 128
+    ? 'Moonlight device' : label
+}
+
 /** @brief Never carry an approval from one request over to a new one. */
 export function pairPayload(pairings, id, name, pin) {
   if (!/^[a-f\d]{32}$/i.test(id) || !pairings.some(p => p.id === id))
     throw new Error('This request has ended. Start pairing again in Moonlight.')
   if (!/^\d{4}$/.test(pin)) throw new Error('Enter the four digits shown in Moonlight.')
-  if (!name.trim() || new TextEncoder().encode(name.trim()).length > 128)
+  if (!name.trim() || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(name) || new TextEncoder().encode(name.trim()).length > 128)
     throw new Error('Choose a short name for this device.')
   return { pairing_id: id, pin, name: name.trim() }
 }

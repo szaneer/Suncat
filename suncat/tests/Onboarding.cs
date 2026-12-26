@@ -94,9 +94,9 @@ namespace Suncat {
                 Check(current.Visible && !files.Bounds.IntersectsWith(current.Bounds), "recovery actions are distinct");
                 Check(Field<Label>(host, "status").Text == PanelReport.Unmatched, "display code without identifiers");
                 host.Refresh();
-                using (var shot = new Bitmap(host.Width, host.Height)) {
+                using (var shot = new Bitmap(host.ClientSize.Width, host.ClientSize.Height)) {
                     using (var graphics = Graphics.FromImage(shot))
-                        graphics.CopyFromScreen(host.Location, Point.Empty, host.Size);
+                        graphics.CopyFromScreen(host.PointToScreen(Point.Empty), Point.Empty, host.ClientSize);
                     shot.Save("panel-recovery.png", System.Drawing.Imaging.ImageFormat.Png);
                 }
                 current.PerformClick();
@@ -104,6 +104,29 @@ namespace Suncat {
                 Check(!toggle.Checked && !current.Visible && main.Enabled, "choose current screen");
                 Check(!Field<bool>(host, "working") && !Field<bool>(host, "running"), "selection does not start streaming");
                 Check(Field<Label>(host, "status").Text.Contains("Headless mode is off"), "confirmation before sharing");
+                var tray = Field<NotifyIcon>(host,"tray");
+                Check(tray.Visible, "tray available with no display lease");
+                Check(Field<Button>(host,"manage").Enabled && Field<Button>(host,"manage").Visible, "dashboard without a display");
+                Check(!Field<Button>(host,"manage").Bounds.IntersectsWith(main.Bounds), "independent modes");
+                Check(!Field<Button>(host,"updates").Bounds.IntersectsWith(files.Bounds), "footer controls distinct");
+                host.Hide();
+                signal.Set();
+                typeof(HostWindow).GetMethod("Inspect", flags).Invoke(host, new object[] { this, EventArgs.Empty });
+                Application.DoEvents();
+                Check(host.Visible && tray.Visible, "second launch restores from tray");
+                using (var update = new UpdateWindow(new UpdateStore(Package.Current()), null, null, true, true)) {
+                    update.Show(host);
+                    Application.DoEvents();
+                    Check(!Field<Button>(update, "repair").Enabled && Field<Button>(update, "check").Enabled, "no live repair");
+                    Check(!Field<Button>(update, "download").Enabled, "no download before verification");
+                    using (var shot = new Bitmap(update.ClientSize.Width, update.ClientSize.Height)) {
+                        using (var graphics = Graphics.FromImage(shot))
+                            graphics.CopyFromScreen(update.PointToScreen(Point.Empty), Point.Empty, update.ClientSize);
+                        shot.Save("updates.png", System.Drawing.Imaging.ImageFormat.Png);
+                    }
+                    update.CheckedOnOpen(null, "Checked while already open.");
+                    Check(Field<Label>(update, "detail").Text == "Checked while already open.", "late check reaches visible sheet");
+                }
             }
         }
 
@@ -139,6 +162,18 @@ namespace Suncat {
                 confirm.PerformClick();
                 Check(page.Selected == null, "wrong network");
                 devices.SelectedIndex = 1;
+                var second = Field<ComboBox>(page, "second");
+                var secondIp = Field<TextBox>(page, "secondIp");
+                Check(second.Visible && secondIp.Text == "", "no automatic second device");
+                second.SelectedIndex = 1;
+                confirm.PerformClick();
+                Check(page.Selected == null, "do not repeat first device");
+                second.SelectedIndex = 2;
+                Check(secondIp.Text == "100.89.0.7", "explicit second peer");
+                secondIp.Text = "100.89.0.3";
+                confirm.PerformClick();
+                Check(page.Selected == null && second.SelectedIndex == 0, "no self connection or stale label");
+                second.SelectedIndex = 2;
                 Field<Button>(page,"wireTab").PerformClick();
                 var tunnel = Field<CheckBox>(page,"wire");
                 Check(!tunnel.Enabled && action.Text == "Install WireGuard" && allow.Checked, "independent VPNs");
@@ -155,6 +190,7 @@ namespace Suncat {
                 Field<CheckBox>(page,"lan").Checked = true;
                 confirm.PerformClick();
                 Check(page.Selected != null && page.Selected.Ethernet && page.Selected.Deck == "100.89.0.8", "LAN and Tailscale");
+                Check(page.Selected.Second == "100.89.0.7", "preserve both selected peers across tabs");
                 Check(page.Selected.WireLocal == "10.47.0.1" && page.Selected.WirePeer == "10.47.0.2" &&
                     page.Selected.WireTunnel == "Home", "exact tunnel");
                 var saved = page.Selected;

@@ -3,13 +3,14 @@
 import { computed, ref, watch, nextTick } from 'vue'
 import { LoaderCircle, ShieldCheck, MonitorSmartphone, ArrowRight, RefreshCw, Check, Copy } from '@lucide/vue'
 import { api } from './api.js'
-import { pairPayload } from './model.js'
+import { friendlyName, pairPayload, tailnetAddress } from './model.js'
 import Modal from './Modal.vue'
-const props = defineProps({ requests: Array, name: String, endpoints: Array, offline: Boolean })
+const props = defineProps({ requests: Array, name: String, endpoints: Array, offline: Boolean, requested: String, managed: Boolean })
 const emit = defineEmits(['close', 'complete', 'refresh'])
 const id = ref(''), pin = ref(''), deviceName = ref(''), error = ref(''), input = ref(null)
 const busy = ref(false), first = ref(true)
 const copied = ref('')
+const tail = computed(() => props.endpoints.find(item => item.name === 'Tailscale'))
 
 /** @brief Copy only the displayed host and port. Do not touch a pending PIN. */
 async function copyAddress(value) {
@@ -25,10 +26,20 @@ const current = computed(() => props.requests.find(p => p.id === id.value))
 function select(value) {
   id.value = value
   pin.value = error.value = ''
-  deviceName.value = ['roth', 'unknown'].includes(current.value?.name?.toLowerCase()) ? '' : current.value?.name || ''
+  deviceName.value = friendlyName(current.value)
   first.value = false
   nextTick(() => input.value?.focus())
 }
+
+/** @brief A notification can select only its own still-live request. Never transfer an existing PIN. */
+watch(() => props.requested, value => {
+  if (!value || busy.value || id.value === value) return
+  if (props.requests.some(p => p.id === value)) select(value)
+  else {
+    select('')
+    error.value = 'That request ended. Start a fresh request in Moonlight.'
+  }
+}, {immediate:true})
 
 watch(() => props.requests, requests => {
   if (busy.value) return
@@ -63,24 +74,33 @@ async function submit(decline = false) {
         <span class="inline"><LoaderCircle v-if="!offline" class="spin"/>{{ offline ? 'Host unavailable' : 'Waiting for a request' }}</span>
       </div>
       <ol class="steps">
-        <li>Open Moonlight and select <strong>{{ name }}</strong>.</li>
-        <li v-if="endpoints.length">If it is missing, choose <strong>Add PC</strong> and enter the address for your connection.
+        <li>In Moonlight, choose <strong>Add PC</strong>. Include the port shown here.</li>
+        <li v-if="endpoints.length">{{ tail ? 'Away from home? Use this PC’s direct Tailscale address.' : 'Choose the address for your connection.' }}
           <button v-for="item in endpoints" :key="item.name" class="pair-address" @click="copyAddress(item.value)"
             title="Copy address">
             <span>{{ item.name }}</span><code>{{ item.value }}</code><Check v-if="copied===item.value"/><Copy v-else/>
           </button>
         </li>
-        <li v-else>If it is missing, use <strong>Add PC</strong> and enter this PC’s address with its stream port.</li>
-        <li>Keep the four-digit PIN visible. The entry field will appear here.</li>
+        <li v-else>{{ managed ? 'Choose Network options in Suncat to check which devices can connect.' : 'Enter this PC’s address and its stream port.' }}</li>
+        <li>Select <strong>{{ name }}</strong> and keep the four-digit code visible. Your request will appear here.</li>
       </ol>
+      <p v-if="tail?.detected" class="small">Tailscale is connected on this PC. If the address times out, check the allowed device in Network options.</p>
+      <details v-if="managed" class="pair-help"><summary>Have a code but still waiting?</summary>
+        <p>Cancel the request in Moonlight. A saved Apollo or Sunshine tile can point to another port. Add the address above with <strong>:48189</strong>, then select the new tile.</p>
+        <p>On Tailscale, use the gaming PC’s own address. An exit node or a LAN route can reach a different firewall rule.</p>
+      </details>
       <button type="button" class="secondary block" @click="emit('refresh')"><RefreshCw/> Check again</button>
     </template>
     <form v-else @submit.prevent="submit()">
-      <label>Request from
+      <div v-if="current" class="pair-request" role="status">
+        <MonitorSmartphone/><div><strong><bdi>{{ friendlyName(current) }}</bdi></strong>
+        <small>Reported name · {{ tail && tailnetAddress(current.address) ? 'Tailscale range · ' : '' }}{{ current.address || 'Address unknown' }}</small></div>
+      </div>
+      <label v-if="requests.length > 1 || !current">Request from
         <select :value="id" @change="select($event.target.value)" required :disabled="busy">
           <option disabled value="">Select the device in front of you</option>
-          <option v-for="entry in requests" :key="entry.id" :value="entry.id">
-            {{ entry.name || 'Moonlight' }} · {{ entry.address || 'Address unknown' }}
+          <option v-for="(entry, index) in requests" :key="entry.id" :value="entry.id">
+            {{ index + 1 }}. {{ friendlyName(entry) }} · {{ entry.address || 'Address unknown' }}{{ index === requests.length - 1 ? ' · Latest' : '' }}
           </option>
         </select>
       </label>
@@ -88,7 +108,7 @@ async function submit(decline = false) {
         class="pin" placeholder="0000" maxlength="4" required pattern="[0-9]{4}" :disabled="!current || busy"
         :value="pin" @input="pin=$event.target.value.replace(/\D/g, '').slice(0,4); $event.target.value=pin"/></label>
       <label>Device name<input v-model="deviceName" autocomplete="off" maxlength="128" placeholder="Steam Deck" :disabled="!current || busy" required/></label>
-      <p class="small notice"><ShieldCheck/>Only pair a device you recognize. It will be able to see and control this PC.</p>
+      <p class="small notice"><ShieldCheck/>Verify the code on your device. Pairing lets it see and control this PC.</p>
       <div class="actions">
         <button class="secondary" type="button" :disabled="!current || busy" @click="submit(true)">Decline</button>
         <button class="primary" :disabled="!current || busy || pin.length !== 4 || !deviceName.trim()">Pair device <LoaderCircle v-if="busy" class="spin"/><ArrowRight v-else/></button>

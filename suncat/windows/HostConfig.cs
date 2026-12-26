@@ -22,8 +22,8 @@ namespace Suncat {
         /** @brief Sunshine reuses this command line on a native restart, including after an advanced save. */
         internal static string LaunchArguments(bool probe, bool headless) {
             const string security = "port=48189 address_family=ipv4 origin_web_ui_allowed=pc upnp=disabled " +
-                "lan_encryption_mode=2 wan_encryption_mode=2 install_steam_audio_drivers=disabled";
-            if (probe) return security + " bind_address=127.0.0.1 system_tray=disabled dd_configuration_option=disabled min_log_level=info";
+                "lan_encryption_mode=2 wan_encryption_mode=2 install_steam_audio_drivers=disabled system_tray=disabled";
+            if (probe) return security + " bind_address=127.0.0.1 dd_configuration_option=disabled min_log_level=info";
             return (headless ? "\"config\\headless.conf\" " : "") + security;
         }
 
@@ -128,7 +128,8 @@ namespace Suncat {
                 if (options.TryGetValue(entry.Key, out configured) && configured != entry.Value)
                     throw new InvalidDataException("Restore " + entry.Key + " = " + entry.Value + " in " + Path.GetFileName(path) + " first.");
             }
-            foreach (string key in new string[] { "credentials_file", "file_state", "log_path", "bind_address", "csrf_allowed_origins" })
+            foreach (string key in new string[] { "credentials_file", "file_state", "log_path", "bind_address",
+                "csrf_allowed_origins", "cert", "pkey" })
                 if (options.ContainsKey(key) && !String.IsNullOrEmpty(options[key]))
                     throw new InvalidDataException("Remove the custom " + key + " from " + Path.GetFileName(path) + " for managed startup.");
         }

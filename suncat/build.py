@@ -3,7 +3,7 @@
 @brief Reproducibly package Suncat's local web resources and build its .NET Framework launcher.
 
 Run npm ci and npm run suncat:build first. The build uses Chromium to rasterize the
-project's own SVGs for Windows. There is no browser dependency in the launcher.
+project's own SVGs for Windows. The dashboard uses Windows 11's WebView2 runtime.
 """
 import argparse
 import base64
@@ -33,6 +33,7 @@ The official Windows host is fetched from the upstream release and verified befo
 https://github.com/SunshineStream/Sunshine/releases/tag/v2026.914.233613
 The optional display interface uses the published SudoVDA protocol.
 https://github.com/SudoMaker/SudoVDA
+The dashboard window uses the Microsoft WebView2 SDK. See WebView2.txt.
 See the accompanying source distribution, NOTICE and license files.
 """
 
@@ -44,6 +45,7 @@ def package():
     assert all(page + '.html' in files for page in pages)
     assert all(name.startswith('assets/suncat-') or name in [p + '.html' for p in pages] for name in files)
     files['notices/Suncat.txt'] = NOTICE.encode()
+    files['notices/WebView2.txt'] = (OUT / 'webview/LICENSE.txt').read_bytes()
     for name in ['LICENSE', 'NOTICE']:
         files['notices/' + name + '.txt'] = (ROOT / name).read_bytes()
     for module in ['bootstrap', 'date-fns', 'marked', 'vue3-simple-icons', 'vue-i18n', '@intlify/shared',
@@ -124,31 +126,40 @@ def artwork():
 
 
 def compiler_args(tests=False):
-    """@brief Use only stock .NET Framework assemblies shipped on supported Windows PCs."""
+    """@brief Target .NET Framework 4.8 and the two pinned WebView2 managed adapters."""
     exe = 'Suncat.Tests.exe' if tests else 'Suncat.exe'
     args = ['-nologo', '-warnaserror+', '-langversion:5', '-platform:x64', '-optimize+',
             '-target:' + ('exe' if tests else 'winexe'), '-out:' + exe,
             '-win32icon:resources/suncat.ico']
     args.extend(framework.references())
+    args.extend('-r:webview/' + name + '.dll' for name in framework.WEB_ASSEMBLIES)
+    args.extend(['-resource:resources/webview.zip,webview.zip', '-resource:windows/update-key.txt,update-key.txt'])
     for filename in ['suncat.zip', 'banner.png', 'mark.png']:
         args.append('-resource:resources/' + filename + ',' + filename)
     args.extend('windows/' + p.name for p in sorted(WINDOWS.glob('*.cs')))
     if tests:
-        args.extend(['-main:Suncat.Checks', 'tests/Checks.cs', 'tests/Onboarding.cs', 'tests/PanelTests.cs'])
+        args.extend(['-main:Suncat.Checks', 'tests/Checks.cs', 'tests/Onboarding.cs', 'tests/PanelTests.cs',
+                     'tests/DesktopTests.cs'])
     return args
 
 
 def prepare(reuse_resources=False):
     """@brief Stage a self-contained native build directory for the chosen compiler."""
     RES.mkdir(exist_ok=True, parents=True)
+    framework.stage(OUT)
+    with ZipFile(RES / 'webview.zip', 'w') as sdk:
+        for path in framework.WEB_FILES:
+            name = Path(path).name
+            entry = ZipInfo(name, (2026, 1, 1, 0, 0, 0))
+            sdk.writestr(entry, (OUT / 'webview' / name).read_bytes(), compress_type=ZIP_DEFLATED, compresslevel=9)
     if not reuse_resources:
         package()
         artwork()
-    framework.stage(OUT)
     for folder in ['windows', 'tests']:
         (OUT / folder).mkdir(exist_ok=True)
         for file in (HERE / folder).glob('*.cs'):
             shutil.copy2(file, OUT / folder / file.name)
+    shutil.copy2(WINDOWS / 'update-key.txt', OUT / 'windows/update-key.txt')
     for tests, filename in [(False, 'build.rsp'), (True, 'tests.rsp')]:
         (OUT / filename).write_text('\n'.join(compiler_args(tests)) + '\n', encoding='utf-8')
     check = ['-nologo', '-warnaserror+', '-langversion:5', '-out:FrameworkCheck.exe',

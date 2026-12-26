@@ -2,6 +2,16 @@
 
 Run commands from the repository root in a development checkout. Use separate, disposable test identities and displays. Never copy real PC settings, PINs, passwords, logs or controller data into a test. None of these commands should target an existing gaming host.
 
+## Changes in 0.2.0
+
+Tests cover the signed manifest and disabled update check, failed downloads, Windows policy rejection, tampered records and images, upgrade while busy, startup rollback, loss of a public certificate, exact local origin checks, two Tailscale peers and restoration of distributed files while preserving private settings. The Python signer tests use ephemeral keys. See the [release guide](../windows/Updates.md). Run the [loopback TLS test](dashboard_tls.py) in the same isolated container as the test executable, with Python 3 and OpenSSL installed.
+
+```sh
+python3 suncat/tests/dashboard_tls.py cmake-build-suncat/Suncat.Tests.exe
+```
+
+The browser fixture exercises notification review, expiry, switching requests, account handoff and the local-only dashboard. Test WebView2 on Windows 11 separately. Verify first signup, canceling and retrying a login, re-opening a minimized dashboard, notification selection with two simultaneous requests and sign-out on close. Verify that a mismatched certificate, a different process or an expired certificate prevents opening the page. Leave SmartScreen and Windows certificate validation enabled. Check installation, defer while streaming, repair after stopping, and a fresh launch after a failed trial on a disposable Windows profile.
+
 ## Dashboard and wake helpers
 
 Use Node 24, a Python 3.11+ virtual environment, Chromium, Perl and Bash on Linux.
@@ -10,7 +20,7 @@ Use Node 24, a Python 3.11+ virtual environment, Chromium, Perl and Bash on Linu
 npm ci --ignore-scripts
 npm run suncat:test
 npm run suncat:build
-python3 -m pip install playwright==1.62.0
+python3 -m pip install playwright==1.62.0 cryptography
 python3 -m playwright install chromium
 SUNCAT_A11Y=1 python3 suncat/tests/ui.py
 python3 suncat/walkthrough/build.py
@@ -29,6 +39,7 @@ The dashboard browser uses [sample Windows data](ui.py) and a local-only test tr
 Run `python3 suncat/build.py` before packaging. Both Microsoft csc and Mono mcs use `-noconfig`, `-nostdlib+` and explicit Microsoft reference assemblies for .NET Framework 4.8. The [build dependency list](../framework.py) includes the expected size and SHA-256 of each NuGet package. For offline compilation, populate `cmake-build-suncat/packages/` with the original files.
 
 - [Microsoft.NETFramework.ReferenceAssemblies.net48 1.0.3](https://www.nuget.org/packages/Microsoft.NETFramework.ReferenceAssemblies.net48/1.0.3) supplies the eight reference assemblies.
+- [Microsoft.Web.WebView2 1.0.3967.48](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3967.48) supplies two managed adapters and a native loader. Windows provides the browser runtime.
 - [Mono.Cecil 0.11.6](https://www.nuget.org/packages/Mono.Cecil/0.11.6) reads executable metadata during the build.
 
 [FrameworkCheck](FrameworkCheck.cs) inspects the compiled launcher, checking assembly identities, types and member references against the Windows files. It also checks the optional installer test executable. This catches calls that would pass runtime tests on Mono alone. In 0.1.0 those included `TrimEnd(char)`, parameterless `TrimStart()` and `TrimEnd()`, and `Split(char, StringSplitOptions)`. None of these are available in .NET Framework 4.8. To inspect an older file without launching it on Linux, run `mono cmake-build-suncat/FrameworkCheck.exe path/to/old/Suncat.exe` after the build. Expect a nonzero exit code for 0.1.0.

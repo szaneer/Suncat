@@ -1,10 +1,11 @@
-Suncat 0.1.2  |  Windows 11 x64 preview
+Suncat 0.2.0  |  Windows 11 x64 preview
 
-If you saw "Suncat Panel was not found" or a TrimEnd error, close the old
-launcher and open this copy. Check for Suncat 0.1.2 in the title bar.
-No reset, driver change or uninstall is needed.
+Coming from 0.1.2 or earlier? Wait until your stream ends. Keep another
+way in if connecting remotely. Stop the host and exit the old launcher.
+Open this copy and look for Suncat 0.2.0. Keep your existing Suncat folder.
+Your account, settings, paired devices and driver installations stay in place.
 
-This portable launcher is unsigned. Verify the file against the SHA-256
+The EXE has no Windows publisher signature. Verify it against the SHA-256
 published with this build and review the source before running it. Do not
 disable SmartScreen, antivirus or firewall protections. Use a local build if
 your PC blocks this preview.
@@ -25,10 +26,11 @@ if the Ethernet device is not armed for wake. Test from another network.
 
    Tailscale (recommended)
    - Choose Install Tailscale, if shown. Check the publisher, Tailscale Inc.
-   - Open Tailscale. Use Log in from its tray icon. Install and sign in to
-     Tailscale on the Deck with the same account. Return here and Refresh.
-   - Turn on Allow one Tailscale device. Choose your Deck or type its
-     Tailscale IPv4. Check the address and choose Use these settings.
+   - Open Tailscale. Use Log in from its tray icon. Sign in on your Mac or
+     Deck with the same account. Return here and Refresh.
+   - If access is needed, turn on Allow selected Tailscale devices. Select
+     your own client or enter its Tailscale IPv4. A second client is optional.
+     Check both addresses carefully before applying firewall rules.
 
    WireGuard (requires existing profiles)
    - Choose Install WireGuard, if shown. Check the publisher, WireGuard LLC.
@@ -46,15 +48,21 @@ if the Ethernet device is not armed for wake. Test from another network.
    matching Sunshine-Windows-AMD64-lite.zip beside Suncat.exe beforehand.
    https://github.com/SunshineStream/Sunshine/releases/tag/v2026.914.233613
 
-4. On this PC, use only https://127.0.0.1:48190/ in the browser Suncat opens.
-   Expect a self-signed certificate on that exact local address. Create a
-   unique login. Once the launcher says "Your host is running", sign in.
-   Keep credentials, pairing codes and config files private.
+4. Use Open dashboard inside Suncat on the PC. It checks the host and its
+   certificate in a private Microsoft Edge WebView2 window. Avoid old browser
+   tabs and bookmarks. Never disable certificate checks or install a root.
+   Create a unique login, wait for the host to start and sign in. If an
+   earlier version stayed on Account created, keep your existing login.
+   Dashboard only works without a display. It keeps streaming and pairing off.
+   Stop that dashboard and start the host before connecting a client.
 
-5. Open Moonlight on the Steam Deck. Add PC manually using the gaming PC's
+5. Open Moonlight on your Mac or Deck. Add PC manually using the gaming PC's
    LAN IPv4 at home or its active VPN address when away. Include :48189.
-   Find both in Pair device. Enter the PIN in the local Suncat dashboard
-   for your own request only. Choose Desktop. Test controller and audio.
+   Find the addresses in Pair device. Use the PC's own Tailscale address
+   when away. An old Apollo tile or a LAN route can reach a different host.
+   Choose Suncat. Keep the code visible and review the request on this PC.
+   Verify the device and enter its fresh PIN. Choose Desktop and test sound
+   and controls. Never share codes, credentials or local configuration files.
    Pair and check it before leaving home. If the client certificate is lost,
    repeat pairing while you have local access.
 
@@ -73,6 +81,19 @@ stays in the tray to keep the virtual display active. Disconnect to restore
 your display. Stop the host to remove Suncat Panel. Suncat never installs a
 display driver. Optional VPN apps manage their own networking components.
 Windows gamepad support needs an existing compatible virtual input driver.
+
+Tray, updates and repair
+- Minimize the launcher or dashboard to the Suncat icon in the Windows
+  notification area. Check hidden icons if needed. Right-click for actions.
+  Keep the signed-in dashboard on Overview or Devices, even when minimized,
+  for pairing alerts. Closing the dashboard ends its private session.
+- Updates & repair checks GitHub for a signed record when the launcher opens.
+  Turn the switch off for manual checks. Only Update downloads a new EXE.
+  Finish playing, stop the host, exit Suncat and reopen the same 0.2.0 or
+  newer launcher to apply it. No service or scheduled task is installed.
+- Repair host is available while stopped. It restores the pinned Sunshine
+  files and web assets. It cannot repair drivers or a VPN. Keep private
+  backups of your config and any custom assets before making changes.
 
 Display checks
 - H01 or H02. Remote Desktop can hide the local display hardware. Keep a

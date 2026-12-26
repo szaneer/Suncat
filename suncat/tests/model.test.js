@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   profiles, modes, modeFor, enabled, writable, equalOptions, readHost, encoderName,
-  displayName, addressFor, deckCommand, steamApp, pairPayload,
+  displayName, addressFor, deckCommand, steamApp, pairPayload, friendlyName,
 } from '../../src_assets/common/assets/web/suncat/model.js'
 
 const id = 'a'.repeat(32)
@@ -56,6 +56,15 @@ test('NVENC tuning preserves custom combinations', () => {
   assert.deepEqual(writable({status:true,version:1,platform:'test',port:'48189'}),{port:'48189'})
   assert.ok(equalOptions({port:48189,version:'1',other:1},{other:'1',version:'2',port:'48189'}))
   assert.equal(equalOptions({x:'a'},{y:'a'}),false)
+})
+
+test('request labels stay bounded and cannot smuggle control characters into approval', () => {
+  assert.equal(friendlyName(null),'')
+  for (const name of ['', 'ROTH', 'Unknown', '😺'.repeat(33), '\n\u202e']) {
+    assert.equal(friendlyName({name}),'Moonlight device')
+  }
+  assert.equal(friendlyName({name:'   Ma\u202ec\u2028Book   '}),'MacBook')
+  assert.throws(()=>pairPayload([{id}],id,'Mac\u202e','0123'))
 })
 
 test('a PIN can identify only one request and leading zeros survive', () => {

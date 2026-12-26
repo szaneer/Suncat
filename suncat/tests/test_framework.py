@@ -59,7 +59,8 @@ class FrameworkTests(unittest.TestCase):
         """@brief Keep the reference directory independent of other assemblies in a NuGet package."""
         refs = {f'build/.NETFramework/v4.8/{name}.dll': name.encode() for name in framework.ASSEMBLIES}
         packages = []
-        for files in (refs, {'lib/net40/Mono.Cecil.dll': b'validator'}):
+        sdk = {path: path.encode() for path in framework.WEB_FILES}
+        for files in (refs, {'lib/net40/Mono.Cecil.dll': b'validator'}, sdk):
             data = BytesIO()
             with ZipFile(data, 'w') as bundle:
                 for name, content in files.items():
@@ -71,6 +72,8 @@ class FrameworkTests(unittest.TestCase):
         staged = {path.name: path.read_bytes() for path in (self.root / 'net48').iterdir()}
         self.assertEqual(staged, {Path(key).name: value for key, value in refs.items()})
         self.assertEqual((self.root / 'Mono.Cecil.dll').read_bytes(), b'validator')
+        self.assertEqual({p.name: p.read_bytes() for p in (self.root / 'webview').iterdir()},
+                         {Path(key).name: value for key, value in sdk.items()})
         self.assertFalse((self.root / 'unused.dll').exists())
 
     def test_explicit_framework(self):
@@ -80,7 +83,10 @@ class FrameworkTests(unittest.TestCase):
             self.assertIn('-nostdlib+', args)
             self.assertIn('-r:net48/mscorlib.dll', args)
             self.assertEqual([a for a in args if a.startswith('-r:')],
-                             [f'-r:net48/{name}.dll' for name in framework.ASSEMBLIES])
+                             [f'-r:net48/{name}.dll' for name in framework.ASSEMBLIES] +
+                             [f'-r:webview/{name}.dll' for name in framework.WEB_ASSEMBLIES])
+            self.assertIn('-resource:resources/webview.zip,webview.zip', args)
+            self.assertIn('-resource:windows/update-key.txt,update-key.txt', args)
             self.assertNotIn('tests/FrameworkCheck.cs', args)
 
     def test_compile_both(self):

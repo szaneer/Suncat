@@ -89,7 +89,7 @@ function Test-SuncatRules {
             if ($InterfaceAlias -ne 'deck-us' -or $LocalAddress -ne '10.47.0.1' -or $RemoteAddress -ne '10.47.0.2' -or $Profile -ne 'Any') {
                 throw 'Unexpected WireGuard rule'
             }
-        } elseif ($InterfaceAlias -ne 'Tailscale' -or $RemoteAddress -ne '100.99.1.15') { throw 'Unexpected peer' }
+        } elseif ($InterfaceAlias -ne 'Tailscale' -or ($RemoteAddress -join ',') -ne '100.99.1.15,100.87.23.6') { throw 'Unexpected peer' }
         $test.attempts++
         if ($test.attempts -eq $FailAt) { throw 'Fixture failure' }
         $test.records.Add($Name,$Protocol)

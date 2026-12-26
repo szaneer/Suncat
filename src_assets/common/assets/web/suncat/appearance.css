@@ -286,6 +286,14 @@ footer>div { gap:20px }
   nav button[aria-current], .primary, .secondary, .option.selected { outline:2px solid Highlight }
   .scene { display:none }
 }
+.pair-request {display:flex;align-items:center;gap:15px;margin:0 0 18px;padding:15px 18px;border:1px solid var(--line);border-radius:15px}
+.pair-request svg {color:var(--accent);width:28px;height:28px}
+.pair-request strong,.pair-request small {display:block;overflow-wrap:anywhere}
+.pair-request small {margin-top:4px;color:var(--muted)}
+.pair-help {margin:16px 0;color:var(--muted);font-size:14px;line-height:1.55}
+.pair-help summary {color:var(--accent);cursor:pointer;font-weight:550}
+.pair-help p {margin:8px 0}
+.banner bdi {overflow-wrap:anywhere}
 .pair-address {
   display:flex;align-items:center;gap:8px;width:100%;font-size:13px;margin-top:7px;padding:10px 12px;
   color:var(--muted);border-radius:12px;background:var(--secondary);text-align:left;flex-wrap:wrap

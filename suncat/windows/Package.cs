@@ -6,6 +6,7 @@
 using System;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Reflection;
@@ -34,6 +35,12 @@ namespace Suncat {
         internal readonly string HeadlessConfig; ///< Virtual monitor profile.
         internal readonly string State; ///< Sunshine manages the contents of this file.
         internal readonly string Log; ///< Used for host readiness and display discovery.
+        internal readonly string Certificate; ///< Only Sunshine's public certificate is read by Suncat.
+
+        /** @brief Always use the same per-account location, including after launcher updates. */
+        internal static Package Current() {
+            return new Package(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Suncat"));
+        }
 
         /** @brief Resolve a fixed, versioned host home without depending on the current directory. */
         internal Package(string root) {
@@ -46,6 +53,7 @@ namespace Suncat {
             HeadlessConfig = Path.Combine(Config, "headless.conf");
             State = Path.Combine(Config, "sunshine_state.json");
             Log = Path.Combine(Config, "sunshine.log");
+            Certificate = Path.Combine(Config, "credentials", "cacert.pem");
         }
 
         /** @brief Compute the standard SHA-256 digest, with the stream returned to the beginning. */
@@ -120,7 +128,7 @@ namespace Suncat {
         }
 
         /** @brief Extract only a verified archive into an empty, random staging folder. */
-        internal void InstallArchive(Stream stream) {
+        internal void InstallArchive(Stream stream, bool repair = false) {
             if (stream.Length != ArchiveBytes || Digest(stream) != ArchiveDigest)
                 throw new InvalidDataException("Sunshine failed verification. Remove any local ZIP and try again.");
             Directory.CreateDirectory(Root);
@@ -149,6 +157,10 @@ namespace Suncat {
                 }
                 using (var exe = File.OpenRead(Path.Combine(stage, "Sunshine", "sunshine.exe")))
                     if (Digest(exe) != BinaryDigest) throw new InvalidDataException("Unexpected Sunshine executable.");
+                if (Directory.Exists(target) && repair) {
+                    RestoreFiles(stage, target);
+                    return;
+                }
                 if (Directory.Exists(target))
                     throw new InvalidDataException("An existing installation is missing its executable. Back up config and move the old host folder before retrying.");
                 Directory.Move(stage, target);
@@ -158,14 +170,32 @@ namespace Suncat {
             }
         }
 
+        /** @brief Repair only the files distributed in the pinned archive. Never move or delete config. */
+        private void RestoreFiles(string stage, string target) {
+            string[] files = Directory.GetFiles(stage, "*", SearchOption.AllDirectories);
+            foreach (string file in files) {
+                string dest = SafePath(target, file.Substring(stage.Length + 1));
+                CheckPath(Root, dest);
+                if (dest.StartsWith(Config + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) || Directory.Exists(dest))
+                    throw new InvalidDataException("The host files conflict with an existing folder. No settings were changed.");
+            }
+            foreach (string file in files) {
+                string dest = SafePath(target, file.Substring(stage.Length + 1));
+                Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                Atomic(dest, File.ReadAllBytes(file));
+            }
+        }
+
         /** @brief Install the offline console in place. Only an authenticated page can expose a LAN hint. */
-        internal void InstallWeb(string address, bool onboarding, bool hintsOnly = false) {
+        internal void InstallWeb(string address, bool onboarding, bool hintsOnly = false, bool localOnly = false) {
             var access = Access.Read(this);
-            string hints = access.Deck.Length == 0 && !access.Wire ? "" : access.Meta(VpnStatus.Adapters());
-            string local = HostConfig.ValidateLan(address) ? address : "";
+            var adapters = VpnStatus.Adapters();
+            string hints = localOnly ? "" : access.Meta(adapters) + access.PairingHints(adapters);
+            string local = !localOnly && HostConfig.ValidateLan(address) ? address : "";
             using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream("suncat.zip"))
             using (var zip = new ZipArchive(input, ZipArchiveMode.Read)) {
-                foreach (ZipArchiveEntry item in zip.Entries) {
+                // Publish each HTML entry point only after all its versioned assets are in place.
+                foreach (ZipArchiveEntry item in zip.Entries.OrderBy(i => i.FullName.EndsWith(".html", StringComparison.Ordinal))) {
                     if (item.Name == "") continue;
                     if (hintsOnly && item.FullName != "index.html" && item.FullName != "pin.html" && item.FullName != "clients.html") continue;
                     bool notice = item.FullName.StartsWith("notices/", StringComparison.Ordinal);
@@ -177,6 +207,7 @@ namespace Suncat {
                         byte[] bytes = buffer.ToArray();
                         if (item.FullName.EndsWith(".html", StringComparison.Ordinal)) {
                             string text = Utf8.GetString(bytes).Replace("</head>", "<meta name=\"suncat-managed\" content=\"1\"></head>");
+                            if (localOnly) text = text.Replace("</head>", "<meta name=\"suncat-local-only\" content=\"1\"></head>");
                             if (item.FullName != "welcome.html") {
                                 if (text.Contains("name=\"suncat-address\""))
                                     text = text.Replace("</head>", hints + "</head>");
@@ -199,16 +230,19 @@ namespace Suncat {
                 !target.IsDefaultPort || target.UserInfo.Length != 0) return false;
             if (source == Source)
                 return target.AbsoluteUri == Source || target.IdnHost == "release-assets.githubusercontent.com";
+            if (Release.Allowed(source)) return target.AbsoluteUri == source;
             return (source == VpnInstaller.Tailscale.Source || source == VpnInstaller.WireGuard.Source) &&
                 target.AbsoluteUri == source;
         }
 
         /** @brief Stream a fixed, product-owned HTTPS download with an exact length and cancellation deadline. */
         internal static async Task Fetch(string url, long length, Stream data, Action<int> report, CancellationToken cancel) {
+            bool manifest = url == Release.Latest;
+            if (manifest && length != Release.Limit) throw new ArgumentException("Invalid manifest size.");
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
             using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel))
             using (var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })) {
-                deadline.CancelAfter(TimeSpan.FromMinutes(10));
+                deadline.CancelAfter(manifest ? TimeSpan.FromSeconds(15) : TimeSpan.FromMinutes(10));
                 var current = new Uri(url);
                 for (int redirects = 0; redirects <= 5; redirects++) {
                     if (!AllowedDownload(url, current))
@@ -221,7 +255,7 @@ namespace Suncat {
                             continue;
                         }
                         result.EnsureSuccessStatusCode();
-                        if ((result.Content.Headers.ContentLength ?? length) != length)
+                        if (manifest ? result.Content.Headers.ContentLength > length : (result.Content.Headers.ContentLength ?? length) != length)
                             throw new InvalidDataException("The download size differs from the verified release.");
                         byte[] buffer = new byte[65536];
                         int last = -1;
@@ -237,7 +271,7 @@ namespace Suncat {
                                 if (percent != last) report(last = percent);
                             }
                         }
-                        if (data.Length != length) throw new InvalidDataException("The download is incomplete.");
+                        if ((!manifest && data.Length != length) || data.Length == 0) throw new InvalidDataException("The download is incomplete.");
                         return;
                     }
                 }
@@ -264,10 +298,12 @@ namespace Suncat {
         }
 
         /** @brief Preserve existing configs and prefer a matching ZIP next to the launcher when offline. */
-        internal void Prepare(string adjacent, string address, Action<string> status, CancellationToken cancel) {
+        internal void Prepare(string adjacent, string address, Action<string> status, CancellationToken cancel,
+                              bool repair = false, bool localOnly = false) {
             Directory.CreateDirectory(Root);
             CheckPath(Root, Exe);
-            if (!File.Exists(Exe)) {
+            if (repair) HostConfig.CheckPorts();
+            if (!File.Exists(Exe) || repair) {
                 string local = Path.Combine(adjacent, Archive);
                 bool offline = File.Exists(local);
                 status(offline ? "Checking local Sunshine package…" : "Connecting to the Sunshine release…");
@@ -275,7 +311,8 @@ namespace Suncat {
                        Download(n => status("Downloading Sunshine   " + n + "%"), cancel).GetAwaiter().GetResult()) {
                     cancel.ThrowIfCancellationRequested();
                     status("Verifying and extracting Sunshine…");
-                    InstallArchive(zip);
+                    if (repair) HostConfig.CheckPorts();
+                    InstallArchive(zip, repair);
                 }
             }
             VerifyBinary();
@@ -283,9 +320,11 @@ namespace Suncat {
             CheckPath(Root, HeadlessConfig);
             CheckPath(Root, State);
             CheckPath(Root, Log);
+            CheckPath(Root, Certificate);
+            CheckPath(Root, Path.Combine(Config, "credentials", "cakey.pem"));
             Directory.CreateDirectory(Config);
             if (!File.Exists(DesktopConfig)) Atomic(DesktopConfig, Utf8.GetBytes(HostConfig.Defaults()));
-            InstallWeb(address, !HostConfig.HasAccount(State));
+            InstallWeb(address, !HostConfig.HasAccount(State), false, localOnly);
         }
     }
 }

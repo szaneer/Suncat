@@ -116,7 +116,8 @@ def run(browser, transport):
         page.get_by_label('Device name').fill(name)
         page.get_by_label('Moonlight PIN').fill(code)
         button(page.get_by_role('dialog'), 'Pair device').click()
-        expect(page.get_by_role('dialog')).to_have_count(0)
+        # PIN approval awaits the client's full handshake. Allow its normal 30 second request deadline.
+        expect(page.get_by_role('dialog')).to_have_count(0, timeout=31000)
         expect(page.get_by_text(name, exact=True)).to_be_visible()
         # The host accepts the request just before Qt has persisted the server certificate.
         command("for i in {1..50}; do grep -qF 'srvcert=@ByteArray(-----BEGIN' '" + tmp +

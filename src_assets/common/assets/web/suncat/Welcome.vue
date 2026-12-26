@@ -39,9 +39,10 @@ async function create() {
         <template v-if="saved">
           <CheckCircle2 class="big accent"/>
           <h2>Account created</h2>
-          <p v-if="standaloneSetup">When the Windows app says “Your host is running”, sign in as <strong>{{ account.trim() }}</strong> in the dashboard.</p>
+          <p v-if="standaloneSetup" role="status">Suncat will open your dashboard when the host is ready. Sign in as <strong>{{ account.trim() }}</strong>.</p>
           <p v-else>Sign in as <strong>{{ account.trim() }}</strong> when your browser prompts you. Then open Moonlight to pair a device.</p>
-          <a v-if="!standaloneSetup" href="/" class="button primary">Open Suncat <ArrowRight/></a>
+          <a href="/" class="button primary">{{ standaloneSetup ? 'Open dashboard' : 'Open Suncat' }} <ArrowRight/></a>
+          <p v-if="standaloneSetup" class="small">Still waiting? In the Suncat window, choose Dashboard only to manage settings without a display.</p>
         </template>
         <form v-else @submit.prevent="create">
           <h2>Set up your host</h2>

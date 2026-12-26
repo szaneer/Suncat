@@ -252,6 +252,7 @@ def run(browser):
     button(page,'Check again').click()
     fixture.data['pin']['pairings']=[dict(name='Steam Deck',address='192.168.1.26',id='f'*32)]
     expect(page.get_by_label('Device name')).to_have_value('Steam Deck')
+    expect(page.get_by_label('Request from')).to_have_count(0)
     shot(page,'pair')
     page.get_by_label('Moonlight PIN').fill('0048')
     page.get_by_role('dialog').get_by_role('button',name='Pair device').click()
@@ -362,6 +363,79 @@ def routes(browser):
     print('Managed dashboard address and network tests passed.')
 
 
+def viewer(browser):
+    """@brief Simulate the constrained WebView2 string channel. No notification can authorize pairing."""
+    fixture = WindowsFixture()
+    fixture.managed = True
+    fixture.hints = {'detected-tail': '100.96.1.2'}
+    page = browser.new_page(viewport={'width':1180,'height':790}, reduced_motion='reduce', color_scheme='dark')
+    if AUDIT:
+        page.add_init_script(path=ROOT.parent / 'node_modules/axe-core/axe.min.js')
+    page.set_default_timeout(9000)
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.add_init_script("""window.sent = []
+        const bridge = new EventTarget()
+        bridge.postMessage = text => window.sent.push(text)
+        window.chrome.webview = bridge
+        window.sendRequest = data => bridge.dispatchEvent(new MessageEvent("message", {data}))
+    """)
+    page.route('**/*',fixture.handle)
+    page.goto(BASE+'/welcome')
+    for name in ['Password','Confirm password']:
+        page.get_by_label(name, exact=True).fill('temporary-only-test')
+    button(page, 'Create account').click()
+    expect(page.get_by_text('Account created')).to_be_visible()
+    page.get_by_role('link',name='Open dashboard').click()
+    expect(page.get_by_text('Ready to stream')).to_be_visible()
+    button(page,'Pair device').click()
+    expect(page.locator('.pair-address')).to_have_count(2)
+    expect(page.get_by_text('100.96.1.2:48189')).to_be_visible()
+    page.get_by_text('Have a code but still waiting?').click()
+    expect(page.get_by_text('Cancel the request',exact=False)).to_be_visible()
+    shot(page,'pair-help')
+    page.keyboard.press('Escape')
+    first, second = 'a'*32, 'b'*32
+    fixture.data['pin']['pairings'] = [dict(id=first, name='MacBook', address='100.70.1.8'),
+                                      dict(id=second, name='roth', address='192.168.1.21')]
+    button(page,'Refresh host').click()
+    page.wait_for_function("window.sent.some(text => text.startsWith('pair|'))")
+    assert page.evaluate('window.sent.at(-1)') == 'pair|' + second + '|192.168.1.21|Moonlight device'
+    expect(page.get_by_text('Pairing request from Moonlight device',exact=False)).to_be_visible()
+    page.evaluate("window.sendRequest('approve-pairing:" + first + "')")
+    expect(page.get_by_role('dialog')).to_have_count(0)
+    page.evaluate("window.sendRequest('review-pairing:" + second + "')")
+    expect(page.get_by_label('Device name')).to_have_value('Moonlight device')
+    expect(page.get_by_label('Moonlight PIN')).to_be_focused()
+    page.get_by_label('Moonlight PIN').fill('0022')
+    page.evaluate("window.sendRequest('review-pairing:" + first + "')")
+    expect(page.get_by_label('Moonlight PIN')).to_have_value('')
+    expect(page.get_by_label('Device name')).to_have_value('MacBook')
+    fixture.data['pin']['pairings'].pop()
+    expect(page.get_by_label('Request from')).to_have_count(0)
+    page.get_by_label('Moonlight PIN').fill('0022')
+    assert all('0022' not in message for message in page.evaluate('window.sent'))
+    assert not any(endpoint == 'pin' for endpoint, _, _ in fixture.requests)
+    page.get_by_label('Moonlight PIN').fill('')
+    shot(page,'pair-review')
+    page.evaluate("window.sendRequest('review-pairing:" + second + "')")
+    expect(page.get_by_label('Moonlight PIN')).to_be_disabled()
+    expect(page.get_by_text('That request ended.',exact=False)).to_be_visible()
+    fixture.data['pin']['pairings'] = []
+    expect(page.get_by_text('Waiting for a request')).to_be_visible()
+    page.wait_for_function("window.sent.at(-1) === 'no-pairing'")
+    fixture.hints = {'local-only':'1'}
+    page.goto(BASE)
+    expect(page.get_by_role('heading',name='Dashboard only')).to_be_visible()
+    expect(page.locator('.address')).to_have_count(0)
+    expect(button(page,'Add a device')).to_be_disabled()
+    assert not page.evaluate('window.sent')
+    shot(page,'local-only')
+    page.close()
+    assert not errors, errors
+    print('Account handoff, direct Tailscale hints, notification and local-only tests passed.')
+
+
 def advanced(browser):
     """@brief Verify disabled network options and the saved config on a portable install."""
     fixture = WindowsFixture()
@@ -400,5 +474,6 @@ if __name__=='__main__':
     with sync_playwright() as playwright:
         with playwright.chromium.launch(executable_path=shutil.which('chromium'),headless=True) as browser:
             advanced(browser)
+            viewer(browser)
             routes(browser)
             run(browser)

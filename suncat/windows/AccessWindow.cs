@@ -15,7 +15,7 @@ namespace Suncat {
     /** @brief Persist only the operator's firewall selections on the gaming PC. */
     internal sealed class Access {
         internal bool Ethernet; ///< Allow the private, wired LAN.
-        internal string Deck = ""; ///< One explicitly selected tailnet address, if any.
+        internal string Deck = "", Second = ""; ///< One or two explicitly selected Tailscale client addresses.
         internal string WireTunnel = "", WireLocal = "", WirePeer = ""; ///< One active WireGuard interface and peer.
         internal bool Wire { get { return VpnStatus.ValidWire(WireTunnel, WireLocal, WirePeer); } } ///< Complete tunnel.
         internal bool Any { get { return Ethernet || Deck.Length != 0 || Wire; } } ///< Request any inbound rules.
@@ -30,6 +30,8 @@ namespace Suncat {
                 string[] lines = File.ReadAllLines(file);
                 if (lines.Length >= 1) access.Ethernet = lines[0] == "LAN";
                 if (lines.Length >= 2 && HostConfig.Address(lines[1], true)) access.Deck = lines[1];
+                if (lines.Length >= 6 && access.Deck.Length > 0 && HostConfig.Address(lines[5], true) && lines[5] != access.Deck)
+                    access.Second = lines[5];
                 if (lines.Length >= 5 && VpnStatus.ValidWire(lines[2], lines[3], lines[4])) {
                     access.WireTunnel = lines[2]; access.WireLocal = lines[3]; access.WirePeer = lines[4];
                 }
@@ -42,7 +44,8 @@ namespace Suncat {
             string file = Path.Combine(package.Root, "network.txt");
             Package.CheckPath(package.Root, file);
             string saved = (Ethernet ? "LAN" : "OFF") + "\r\n" + Deck;
-            if (Wire) saved += "\r\n" + WireTunnel + "\r\n" + WireLocal + "\r\n" + WirePeer;
+            if (Wire || Second.Length > 0) saved += "\r\n" + WireTunnel + "\r\n" + WireLocal + "\r\n" + WirePeer;
+            if (Second.Length > 0) saved += "\r\n" + Second;
             Package.Atomic(file, Package.Utf8.GetBytes(saved));
         }
 
@@ -51,7 +54,7 @@ namespace Suncat {
             get {
                 var labels = new List<string>();
                 if (Ethernet) labels.Add("Private Ethernet");
-                if (Deck.Length > 0) labels.Add("Tailscale");
+                if (Deck.Length > 0) labels.Add(Second.Length > 0 ? "Tailscale (2 devices)" : "Tailscale");
                 if (Wire) labels.Add("WireGuard");
                 return Any ? String.Join("  ·  ", labels) : "No Suncat firewall rules selected";
             }
@@ -69,6 +72,14 @@ namespace Suncat {
             return result;
         }
 
+        /** @brief A detected direct route is an address hint, never proof or approval of inbound access. */
+        internal string PairingHints(VpnStatus live) {
+            string hints = Ethernet ? "" : "<meta name=\"suncat-home\" content=\"off\">";
+            if (Deck.Length == 0 && HostConfig.Address(live.TailIp, true))
+                hints += "<meta name=\"suncat-detected-tail\" content=\"" + live.TailIp + "\">";
+            return hints;
+        }
+
         /** @brief Offer a host address only for an opted-in scope and a matching active adapter. */
         internal string Address(string lan, VpnStatus live) {
             if (Ethernet && HostConfig.ValidateLan(lan)) return lan;
@@ -84,8 +95,8 @@ namespace Suncat {
         private readonly CheckBox lan, tail, wire; ///< Three independent opt-ins.
         private readonly Button tailTab, wireTab, run, refresh, copy, submit, cancel, measure; ///< All changes require a click.
         private readonly Label state, guidance, pickerLabel, ipLabel, feedback, next, steps; ///< Accessible status and instructions.
-        private readonly TextBox tailIp, wireIp; ///< Only canonical single peer addresses.
-        private readonly ComboBox devices, tunnels; ///< Transient peer and interface selectors.
+        private readonly TextBox tailIp, secondIp, wireIp; ///< Only individually validated peer addresses.
+        private readonly ComboBox devices, second, tunnels; ///< Transient peer and interface selectors.
         private VpnStatus live = new VpnStatus(); ///< Last successful read.
         private CancellationTokenSource work; ///< Cancel status probes and downloads while respecting Windows Installer.
         private readonly bool hostInstalled; ///< Quick route test is separate from initial setup.
@@ -95,7 +106,7 @@ namespace Suncat {
         internal Access Selected; ///< Returned to the launcher on confirmation only.
 
         /** @brief Make the selected provider, exact PC address and next step visible together. */
-        internal AccessWindow(Access current, bool installed, IVpnProvider vpn) : base(546, 644, "Suncat · Network options") {
+        internal AccessWindow(Access current, bool installed, IVpnProvider vpn) : base(546, 674, "Suncat · Network options") {
             provider = vpn;
             hostInstalled = installed;
             savedAlias = current.WireTunnel;
@@ -116,26 +127,41 @@ namespace Suncat {
             run = ActionButton("Open", 24, 298, 242, 42, OpenOrInstall);
             refresh = TextButton("Refresh", 283, 300, 109, delegate { Probe(null, false); });
             measure = TextButton("Test route", 396, 300, 118, CheckRoute);
-            tail = Toggle("Allow one Tailscale device", 29, 360, 488);
+            tail = Toggle("Allow selected Tailscale devices", 29, 360, 488);
             wire = Toggle("Allow one WireGuard device", 29, 360, 488);
             tail.Checked = current.Deck.Length > 0;
             wire.Checked = current.Wire;
             pickerLabel = Caption("", 28, 405, 290, 24, 13, Muted);
-            ipLabel = Caption("Deck IPv4", 328, 405, 186, 24, 13, Muted);
+            ipLabel = Caption("Device IPv4", 328, 405, 186, 24, 13, Muted);
             devices = List("Tailscale device");
             tunnels = List("Active WireGuard tunnel");
-            tailIp = Input("Deck Tailscale IPv4", current.Deck);
-            wireIp = Input("Deck WireGuard IPv4", current.WirePeer);
+            tailIp = Input("First Tailscale IPv4", current.Deck);
+            second = List("Second Tailscale device (optional)");
+            second.Top = 476;
+            secondIp = Input("Second Tailscale IPv4 (optional)", current.Second);
+            secondIp.Top = 476;
+            wireIp = Input("Device WireGuard IPv4", current.WirePeer);
             next = Caption("", 28, 371, 489, 30, 16, Ink, true);
             steps = Caption("", 28, 409, 485, 77, 14, Muted);
-            feedback = Caption(Scope, 27, 494, 491, 68, 14, Muted);
-            cancel = ActionButton("Cancel", 23, 566, 164, 52, Cancel);
-            submit = ActionButton(installed ? "Apply changes" : "Use these settings", 196, 566, 326, 52, Submit, true);
+            feedback = Caption(Scope, 27, 524, 491, 68, 14, Muted);
+            cancel = ActionButton("Cancel", 23, 596, 164, 52, Cancel);
+            submit = ActionButton(installed ? "Apply changes" : "Use these settings", 196, 596, 326, 52, Submit, true);
             CancelButton = cancel;
             // Enter selects a device in the open list. Saving requires the explicit settings action.
             tail.CheckedChanged += delegate { Render(); if (tail.Checked && !onWire) devices.Focus(); };
             wire.CheckedChanged += delegate { Render(); if (wire.Checked && onWire) wireIp.Focus(); };
             devices.SelectedIndexChanged += DeviceSelected;
+            second.SelectedIndexChanged += delegate {
+                if (populating) return;
+                var device = second.SelectedItem as Endpoint;
+                secondIp.Text = device == null ? "" : device.Ip;
+            };
+            secondIp.TextChanged += delegate {
+                var device = second.SelectedItem as Endpoint;
+                if (populating || device == null || device.Ip == secondIp.Text) return;
+                populating = true;
+                try { second.SelectedIndex = 0; } finally { populating = false; }
+            };
             tunnels.SelectedIndexChanged += delegate {
                 if (populating) return;
                 var tunnel = tunnels.SelectedItem as Endpoint;
@@ -209,9 +235,14 @@ namespace Suncat {
                 devices.Items.Clear();
                 devices.Items.Add(live.Devices.Count == 0 ? "Enter IP manually" : "Choose a device or type its IP");
                 devices.SelectedIndex = 0;
+                second.Items.Clear();
+                second.Items.Add("Optional second device");
+                second.SelectedIndex = 0;
                 foreach (var device in live.Devices) {
                     int index = devices.Items.Add(device);
                     if (device.Ip == tailIp.Text.Trim()) devices.SelectedIndex = index;
+                    index = second.Items.Add(device);
+                    if (device.Ip == secondIp.Text.Trim()) second.SelectedIndex = index;
                 }
                 tunnels.Items.Clear();
                 tunnels.Items.Add(live.Tunnels.Count == 0 ? "No active tunnel" : "Choose a tunnel");
@@ -246,20 +277,21 @@ namespace Suncat {
             tailTab.Enabled = wireTab.Enabled = !busy;
             bool choose = active || (onWire ? wire.Checked : tail.Checked);
             tail.Visible = devices.Visible = tailIp.Visible = choose && !onWire;
+            second.Visible = secondIp.Visible = choose && !onWire && tail.Checked;
             wire.Visible = tunnels.Visible = wireIp.Visible = choose && onWire;
             pickerLabel.Visible = ipLabel.Visible = choose;
             next.Visible = steps.Visible = !choose;
-            next.Text = onWire ? "Use a separate profile for each device" : "Connect your Steam Deck";
+            next.Text = onWire ? "Use a separate profile for each device" : "Connect your Mac or Steam Deck";
             steps.Text = onWire ? "Import each profile in WireGuard on the matching device. Activate the tunnel on both ends. Suncat never needs your private keys." :
-                "Sign in to Tailscale on this PC and your Deck with the same account. Then choose Refresh here and select your Deck. No exit node needed.";
-            devices.Enabled = tailIp.Enabled = !busy && tail.Checked;
+                "Sign in to Tailscale on both devices with the same account. Choose Refresh here, then select your devices. No exit node needed.";
+            devices.Enabled = tailIp.Enabled = second.Enabled = secondIp.Enabled = !busy && tail.Checked;
             tunnels.Enabled = !busy && live.Tunnels.Count != 0;
             wireIp.Enabled = !busy && wire.Checked;
             tail.Enabled = !busy && (active || tail.Checked);
             wire.Enabled = !busy && (active || wire.Checked);
             lan.Enabled = !installing;
             pickerLabel.Text = onWire ? "Tunnel on this PC" : "Your device";
-            ipLabel.Text = "Deck IPv4";
+            ipLabel.Text = "Device IPv4";
             run.Enabled = !busy && (installed || !active);
             refresh.Enabled = submit.Enabled = !busy;
             UpdateTest();
@@ -270,8 +302,8 @@ namespace Suncat {
                 active ? "Choose the tunnel below" : installed ? name + " is installed" : "Set up " + name;
             copy.Visible = !busy && HostAddress.Length != 0;
             guidance.Text = active ?
-                (onWire ? "Use the Deck’s address inside the tunnel. Keys and profiles stay in WireGuard." :
-                    live.Notice != "" ? live.Notice : "Use this PC address in Moonlight. Allow your Deck below. An exit node isn’t needed.") :
+                (onWire ? "Use the client’s address inside the tunnel. Keys and profiles stay in WireGuard." :
+                    live.Notice != "" ? live.Notice : "Use this PC’s Tailscale address in Moonlight, including the port. Allow up to two devices below.") :
                 installed ? (onWire ? "Import and activate your profile in WireGuard. Then come back and choose Refresh." :
                     "Open the Tailscale icon in your Windows system tray and choose Log in. Your browser handles sign-in.") :
                 (onWire ? "WireGuard for Windows (3.1 MiB). " : "Tailscale for Windows (164 MiB). ") +
@@ -301,7 +333,7 @@ namespace Suncat {
                 if (!IsDisposed && !token.IsCancellationRequested) Message(summary, false);
             } catch (Exception) {
                 if (!IsDisposed && !token.IsCancellationRequested)
-                    Message("Route check unavailable. Wake the Deck and check Tailscale on both devices.", true);
+                    Message("Route check unavailable. Check Tailscale on both devices.", true);
             } finally {
                 work = null;
                 request.Dispose();
@@ -372,23 +404,30 @@ namespace Suncat {
         private void Submit(object sender, EventArgs args) {
             if (work != null) return;
             string ip = tailIp.Text.Trim();
+            string extra = secondIp.Text.Trim();
             string wg = wireIp.Text.Trim();
             var tunnel = tunnels.SelectedItem as Endpoint;
             if (tail.Checked && (live.TailIp.Length == 0 || !HostConfig.Address(ip, true) || ip == live.TailIp)) {
                 Tab(false);
                 Message(live.TailIp.Length == 0 ? "Connect Tailscale and refresh, or turn off Tailscale access." :
-                    "Choose your Deck or enter its own Tailscale IPv4 (100.64 to 100.127).", true);
+                    "Choose a device or enter its Tailscale IPv4 (100.64 to 100.127).", true);
                 tailIp.Focus();
+                return;
+            }
+            if (tail.Checked && extra.Length > 0 && (!HostConfig.Address(extra, true) || extra == ip || extra == live.TailIp)) {
+                Tab(false);
+                Message("Choose a different second device or leave its address blank.", true);
+                secondIp.Focus();
                 return;
             }
             if (wire.Checked && (tunnel == null || !VpnStatus.ValidWire(tunnel.Name, tunnel.Ip, wg))) {
                 Tab(true);
                 Message(tunnel == null ? "Activate a tunnel and refresh, or turn off WireGuard access." :
-                    "Enter the Deck’s private tunnel IPv4. It must be different from this PC’s address.", true);
+                    "Enter the client’s private tunnel IPv4. It must be different from this PC’s address.", true);
                 wireIp.Focus();
                 return;
             }
-            Selected = new Access { Ethernet = lan.Checked, Deck = tail.Checked ? ip : "" };
+            Selected = new Access { Ethernet = lan.Checked, Deck = tail.Checked ? ip : "", Second = tail.Checked ? extra : "" };
             if (wire.Checked) {
                 Selected.WireTunnel = tunnel.Name;
                 Selected.WireLocal = tunnel.Ip;

@@ -1,21 +1,33 @@
 # Suncat for Windows
 
-**Upgrading to 0.1.2** — If you saw “Suncat Panel was not found” or a missing `TrimEnd` method, close the old launcher. Open the [verified replacement](#verify-the-preview) and check that its title reads **Suncat 0.1.2**. Keep your existing Suncat folder, .NET installation and drivers. If you are controlling the PC remotely, keep that connection open and read the [display notes](#headless-mode) before changing screens.
+[**Download Suncat 0.2.0 for Windows x64**](https://raw.githubusercontent.com/szaneer/Suncat/suncat-releases/windows-x64/0.2.0/Suncat.exe) · [ZIP with local diagnostics](https://raw.githubusercontent.com/szaneer/Suncat/suncat-releases/windows-x64/0.2.0/Suncat-Windows.zip) · [Checksums](SHA256SUMS) · [Updates and repair](windows/Updates.md)
+
+**Already using 0.1.x?** Finish playing, stop the host and exit the old launcher. Keep your existing installation and open the new copy as your regular Windows user. Check for **Suncat 0.2.0** in the title bar. It keeps your login, pairings and settings. The Windows EXE is a preview without an Authenticode publisher signature. Keep Windows security enabled. For remote upgrades, keep a working way back into the PC.
 
 **Start here with the regular [Moonlight Qt](https://github.com/moonlight-stream/moonlight-qt/releases/tag/v6.2.0) client.** The Windows preview adds a portable launcher, dashboard, Steam Deck shortcuts and optional network rules to a pinned build of [Sunshine](https://github.com/SunshineStream/Sunshine/releases/tag/v2026.914.233613). The audio, video, input and connection protocols are Sunshine's. You can keep Apollo installed.
 
 [Watch the 69-second setup](screens/onboarding.mp4) · [Watch WireGuard setup](screens/wireguard.mp4) · [Network guide](windows/Networking.md) · [Check a download](#verify-the-preview)
 
-The recordings show the launcher and dashboard with simulated installs, accounts and devices. The Windows authorization prompts are omitted. The [offline setup guide](#offline-setup-guide) puts both recordings in one file and can pause at each step.
+These earlier recordings show the launcher and dashboard with simulated installs, accounts and devices. The Windows authorization prompts are omitted. The [offline setup guide](#offline-setup-guide) puts both recordings in one file and can pause at each step.
 
 ## First stream
 
 1. Sign in to Windows 11 x64 as a normal user. Leave **Headless mode** off for your first test. Start with one active screen, an up-to-date GPU driver, a working playback device and an existing virtual gamepad driver if you want to use the Deck controls. Keep a local way to recover before trying the remote setup.
 2. [Verify your download](#verify-the-preview). If you have the ZIP, extract it. If you have just `Suncat.exe`, it works on its own. Open `Suncat.exe` as a normal user. The preview is unsigned. Do not disable Windows protections. [Build it locally](#build-from-source) if needed.
-3. Select **Allow home streaming** on trusted, private Ethernet. For travel, open [**Network options**](windows/Networking.md) to install or open Tailscale or WireGuard. Finish sign-in or tunnel activation in the official app. Refresh and choose **the Deck’s address**. These options are independent. Review the publisher and Windows approval prompts for VPN setup and Suncat firewall rules. Decline broad firewall exceptions.
+3. Select **Allow home streaming** on trusted, private Ethernet. For travel, open [**Network options**](windows/Networking.md) to install or open Tailscale or WireGuard. Finish sign-in or tunnel activation in the official app. Refresh and choose **your Mac or Deck’s Tailscale IPv4 or your WireGuard peer**. These options are independent. Review the publisher and Windows approval prompts for VPN setup and Suncat firewall rules. Decline broad firewall exceptions.
 4. Choose **Install and start**. The launcher downloads the official 36 MiB portable archive or uses a matching `Sunshine-Windows-AMD64-lite.zip` beside it. It verifies the archive's size and [pinned SHA-256](windows/Package.cs) before extraction.
-5. On the PC, use the browser Suncat opens at **https://127.0.0.1:48190/**. Sunshine uses a self-signed certificate. Check the exact address and that you just launched this copy. Choose a unique password. After setup the launcher switches from loopback setup to normal streaming. Sign in locally.
+5. Choose **Open dashboard** on the gaming PC. Suncat checks the host process and the local certificate inside a private Microsoft Edge WebView2 window. Create a unique login and wait for the host to start. If you already created an account, sign in with that login. No certificate installation or browser exception is needed. A bookmark to the local HTTPS site can still show the self-signed certificate warning.
 6. In Moonlight, manually add the **PC's** address with `:48189` appended. At home, copy the LAN address shown in Suncat. Away, use the PC's Tailscale or WireGuard tunnel address. Approve only your own request in **Pair device**, then select **Desktop**. Check audio, controls and the stream statistics. Pair before you leave.
+
+### Finding the right PC
+
+**Moonlight shows a code while Suncat is waiting.** Cancel the old attempt. Use Add PC and the gaming PC’s own Tailscale IPv4 with `:48189` when away. At home use its LAN IPv4 with the same port. Select the new Suncat tile. A saved Apollo tile or the default Sunshine port can point elsewhere. The dashboard lists a detected Tailscale address even if Suncat didn’t create the firewall rule. An address hint alone cannot confirm access. The dashboard port `48190` is for administration from the gaming PC only.
+
+**Pairing notifications.** Leave the signed-in Overview or Devices page open or minimized. A Windows notification opens the matching request for review. The displayed name comes from the client. Verify the request and enter Moonlight's current four-digit code on the host. The code is required for the standard protocol. Changing requests clears the input. Closing the dashboard ends this private session. Right-click the Suncat icon in the notification area for pairing, dashboard and update actions. Windows may hide the icon under the arrow.
+
+**Account created, offline or using Remote Desktop.** Check the launcher first. **Dashboard only** runs the local site without a streaming display, firewall changes or remote clients. Sign in there to manage your settings, then stop that dashboard and start the host when ready to stream. [Headless setup](#headless-mode) requires access to the Windows console session.
+
+**Updates.** Suncat checks signed metadata when opened unless you disable the switch under **Updates & repair**. Only **Update** fetches a new executable. Finish playing and exit before reopening the same launcher. [How verification, fallback and repair work](windows/Updates.md).
 
 ### Pick a starting point
 
@@ -44,7 +56,7 @@ Open the [Latency Lab](experiments/README.md) for a phone-based button-to-screen
 
 ## Headless mode
 
-Use the main Windows desktop on the PC. Windows Remote Desktop (RDP) can create a separate session that hides the PC’s local display hardware. If RDP or Apollo is your only way in, keep that connection open. You can finish the dashboard login with **Headless mode** off. Wait until you have a reliable way back in before switching displays or stopping a stream.
+Use the main Windows desktop on the PC. Windows Remote Desktop (RDP) can create a separate session that hides the PC’s local display hardware. If RDP or Apollo is your only way in, keep that connection open. Use **Dashboard only** to sign in without capturing the current display. Wait until you have a reliable way back in before switching displays or stopping a stream.
 
 When ready, stop the Suncat host, finish any Apollo stream, then turn on **Headless mode** and choose **Start Suncat**. This requires an existing SudoVDA 0.2 driver. The launcher does not change driver installations. It waits for Windows to register the requested panel. It checks the panel’s hardware identity or its unique active Windows display path against a fresh Sunshine report, even if Windows leaves the panel name blank. It retries one early or incomplete report. A failed match stops headless startup.
 
@@ -73,18 +85,18 @@ The headless profile asks Sunshine to make this panel primary during a session, 
 
 ## Verify the preview
 
-The [checksums](SHA256SUMS) identify specific preview files. Preview 0.1.2 targets Microsoft's .NET Framework 4.8 APIs. The [matching 0.1.2 source](https://github.com/szaneer/Suncat/tree/3f89346625fc55b9a01a95606e7f07c97bf5d75b) includes the [compatibility check](tests/README.md#windows-compatibility). The Lab source bundle includes its own copy of the pinned module sources and build instructions. File checksums are useful for identifying downloads. They do not replace code signing or guarantee that a build is safe. The Windows preview and Lab Flatpak are both unsigned.
+The [checksums](SHA256SUMS) identify specific preview files. Preview 0.2.0 targets Microsoft's .NET Framework 4.8 APIs. The [matching 0.2.0 source record](https://github.com/szaneer/Suncat/blob/suncat-releases/windows-x64/0.2.0/SOURCE.txt) links to source that includes the [compatibility check](tests/README.md#windows-compatibility). The Lab source bundle includes its own copy of the pinned module sources and build instructions. File checksums are useful for identifying downloads. They do not replace code signing or guarantee that a build is safe. The Windows preview and Lab Flatpak are both unsigned.
 
-The standalone `Suncat-0.1.2.exe` is identical to `Suncat.exe` inside the ZIP. In PowerShell, open the download folder and run the command for your file. Adjust the filename to match the download.
+The standalone `Suncat-0.2.0.exe` is identical to `Suncat.exe` inside the ZIP. In PowerShell, open the download folder and run the command for your file. Adjust the filename to match the download.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\Suncat-0.1.2.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath .\Suncat-0.2.0.exe
 ```
 
 For the complete Windows ZIP, use
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\Suncat-Windows-0.1.2.zip
+Get-FileHash -Algorithm SHA256 -LiteralPath .\Suncat-Windows-0.2.0.zip
 ```
 
 Compare every character with the corresponding line in the [repository copy](https://github.com/szaneer/Suncat/blob/suncat/suncat/SHA256SUMS). Letter case is immaterial. On Linux use `sha256sum Suncat-Lab.flatpak`. If a value differs or a security warning blocks the app, stop and check the source.
@@ -99,7 +111,7 @@ To build it locally, install the Node dependencies below, then run `python3 sunc
 
 ## Build from source
 
-Use the `suncat` branch, Node 24 with npm, Python 3.11+ and Playwright for Python with Chromium. On Windows use the standard .NET Framework 4.x x64 compiler. On Linux use Mono with mcs. Both builds use the same [pinned Microsoft .NET Framework 4.8 reference assemblies](framework.py). The build downloads these and Mono.Cecil from NuGet once and verifies them on every build. These dependencies stay in the build directory. Compiling the launcher does not build the native Sunshine server. The regular Sunshine build is separate and requires the upstream submodules.
+Use the `suncat` branch, Node 24 with npm, Python 3.11+ and Playwright for Python with Chromium. On Windows use the standard .NET Framework 4.x x64 compiler. On Linux use Mono with mcs. Both builds use the same [pinned Microsoft .NET Framework 4.8 reference assemblies](framework.py). The build downloads these, Mono.Cecil and the WebView2 SDK from NuGet once and verifies them on every build. Only two managed WebView2 adapters, the x64 loader and license are redistributed from the SDK. Compiling the launcher does not build the native Sunshine server. The regular Sunshine build is separate and requires the upstream submodules.
 
 ```sh
 git clone --branch suncat https://github.com/szaneer/Suncat.git
@@ -107,7 +119,7 @@ cd Suncat
 npm ci --ignore-scripts
 npm run suncat:test
 npm run suncat:build
-python3 -m pip install playwright==1.62.0
+python3 -m pip install playwright==1.62.0 cryptography
 python3 -m playwright install chromium
 python3 suncat/build.py
 python3 suncat/pack.py

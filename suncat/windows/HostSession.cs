@@ -16,6 +16,9 @@ namespace Suncat {
         private readonly Package paths; ///< Per-user install.
         private DisplayLease display; ///< Optional, no driver changes.
         private Process host; ///< Normal streaming process. Never terminate on application disposal.
+        private readonly Action<Func<bool>> showSetup; ///< Marshal the trusted account window onto the STA thread.
+        private readonly Action finishSetup; ///< Retire the probe viewer before changing listeners.
+        internal bool LocalOnly { get; private set; } ///< Dashboard only, without remote access or a display lease.
         internal bool Headless { get { return display != null; } } ///< Whether a virtual monitor is currently held.
         internal string DisplayError { get { return display == null ? null : display.Failure; } } ///< Watchdog warning.
 
@@ -44,7 +47,11 @@ namespace Suncat {
         private static extern uint GetConsoleProcessList([Out] uint[] ids, uint count);
 
         /** @brief Use the runtime folder selected by the launcher. */
-        internal HostSession(Package package) { paths = package; }
+        internal HostSession(Package package, Action<Func<bool>> setup = null, Action transition = null) {
+            paths = package;
+            showSetup = setup;
+            finishSetup = transition;
+        }
 
         /** @brief Parse TCP_TABLE_OWNER_PID_LISTENER records with network-order ports. */
         internal static bool OwnsPort(byte[] table, int pid, int port, bool loopback) {
@@ -86,11 +93,14 @@ namespace Suncat {
             if (Environment.OSVersion.Platform != PlatformID.Win32NT) return false;
             if (host != null && !host.HasExited) return true;
             if (host != null) { host.Dispose(); host = null; }
+            LocalOnly = false;
             foreach (var candidate in Process.GetProcessesByName("sunshine")) {
                 try {
-                    if (String.Equals(paths.Exe, candidate.MainModule.FileName, StringComparison.OrdinalIgnoreCase)
-                        && Ready(candidate, false)) {
+                    if (!String.Equals(paths.Exe, candidate.MainModule.FileName, StringComparison.OrdinalIgnoreCase)) continue;
+                    bool local = Ready(candidate, true);
+                    if (local || Ready(candidate, false)) {
                         host = candidate;
+                        LocalOnly = local;
                         return true;
                     }
                 } catch (Win32Exception) { /* Another user's process is outside our scope. */ }
@@ -102,7 +112,15 @@ namespace Suncat {
 
         /** @brief Recheck socket ownership even when we still have a live process handle. */
         internal bool DashboardReady() {
-            return FindRunning() && Ready(host, false);
+            return FindRunning() && Ready(host, LocalOnly);
+        }
+
+        /** @brief Capture process identity. A later host on the same port needs a fresh dashboard pin. */
+        internal Func<bool> DashboardOwner() {
+            if (!DashboardReady()) throw new InvalidOperationException("The host is restarting or offline. Try again shortly.");
+            Process current = host;
+            bool local = LocalOnly;
+            return () => Ready(current, local);
         }
 
         /** @brief Launch a hidden console so Sunshine can restart itself using its own API. */
@@ -155,27 +173,22 @@ namespace Suncat {
                 process.WaitForExit(5000);
             }
             if (!process.HasExited)
-                throw new InvalidOperationException("Quit Sunshine using its tray menu to finish stopping the host.");
+                throw new InvalidOperationException("The host has not stopped. End the stream in Moonlight and try Stop host again.");
         }
 
-        /** @brief Open a fixed local HTTPS page using the user's default browser. */
-        internal static void Browse(bool welcome) {
-            Process.Start(new ProcessStartInfo(HostConfig.Dashboard + (welcome ? "welcome" : "")) { UseShellExecute = true });
-        }
-
-        /** @brief Only Sunshine and the local browser handle login details. Let the account setup
-         * complete even if the first display enumeration will need a retry.
-         */
+        /** @brief Only Sunshine and the private dashboard handle the user's login. */
         private void CreateAccount(Process probe, Action<string> status, CancellationToken token) {
-            status("Create the dashboard login in your browser. Check that the address is 127.0.0.1:48190.");
+            status("Create your login in the Suncat dashboard. We’ll switch to your host when it’s ready.");
             if (!Ready(probe, true)) throw new InvalidOperationException("Local setup is no longer available. Start Suncat again.");
-            Browse(true);
+            showSetup(() => Ready(probe, true));
             while (!HostConfig.HasAccount(paths.State)) {
                 token.ThrowIfCancellationRequested();
                 if (probe.HasExited) throw new InvalidOperationException("Local setup ended before an account was saved.");
                 token.WaitHandle.WaitOne(500);
             }
             token.WaitHandle.WaitOne(1000); // Let Sunshine finish the native response and state write.
+            token.ThrowIfCancellationRequested();
+            finishSetup();
         }
 
         /** @brief Launch one loopback-only probe. A new filename prevents a failed probe from
@@ -235,6 +248,22 @@ namespace Suncat {
             HostConfig.SavePanel(paths, id);
         }
 
+        /** @brief Start only a loopback listener for management. Never change firewall rules or displays. */
+        internal void StartLocal(Action<string> status, CancellationToken token) {
+            if (FindRunning()) throw new InvalidOperationException("A host is already running. Open its dashboard first.");
+            HostConfig.CheckPorts();
+            HostConfig.CheckProfile(paths.DesktopConfig);
+            token.ThrowIfCancellationRequested();
+            status("Opening a dashboard only on this PC…");
+            host = Launch(HostConfig.LaunchArguments(true, false));
+            LocalOnly = true;
+            try { WaitReady(host, true, token); }
+            catch {
+                Shutdown(host, true);
+                throw;
+            }
+        }
+
         /** @brief Start a signed-in user's host and separate its display profile from other installations. */
         internal void Start(bool virtualScreen, string lan, Action<string> status, CancellationToken token) {
             if (FindRunning()) return;
@@ -255,6 +284,7 @@ namespace Suncat {
                     throw new InvalidOperationException("No dashboard account was found. Reopen Suncat to finish setup.");
                 status("Opening the Moonlight host…");
                 if (virtualScreen) HostConfig.CheckProfile(paths.HeadlessConfig);
+                LocalOnly = false;
                 host = Launch(HostConfig.LaunchArguments(false, virtualScreen));
                 // Once the real host is launched, closing the launcher must not interrupt a game.
                 WaitReady(host, false, CancellationToken.None);
@@ -266,7 +296,7 @@ namespace Suncat {
 
         /** @brief A user's explicit stop request targets only our host's dedicated console. */
         internal void Stop() {
-            Shutdown(host, false);
+            Shutdown(host, LocalOnly);
             Release();
         }
 

@@ -22,7 +22,7 @@ using System.Windows.Forms;
 namespace Suncat {
     /** @brief Open one launcher in the current interactive Windows session. */
     internal static class Program {
-        internal const string Release = "0.1.2"; ///< Visible launcher version, independent of the pinned host.
+        internal const string Release = "0.2.0"; ///< Visible launcher version, independent of the pinned host.
 
         /** @brief Let WinForms scale from the interactive user's system DPI. */
         [DllImport("user32.dll")]
@@ -39,15 +39,35 @@ namespace Suncat {
                 MessageBox.Show("Suncat's portable host requires Windows 11 x64.", "Suncat");
                 return;
             }
-            bool first;
-            using (var wake = new EventWaitHandle(false, EventResetMode.AutoReset,
-                @"Local\Suncat-5269e60e-1794-4f4b-9d07-9fa466569e3b", out first)) {
-                if (!first) { wake.Set(); return; }
+            try { Start(); }
+            catch (Exception error) {
+                MessageBox.Show(error.Message, "Suncat", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        /** @brief The next process waits for the bootstrapper's wake handle to close before becoming the launcher. */
+        private static void Start() {
+            const string instance = @"Local\Suncat-5269e60e-1794-4f4b-9d07-9fa466569e3b";
+            using (var gate = new Mutex(false, instance + "-startup")) {
+                bool held = false, first;
                 try {
-                    Application.Run(new HostWindow(wake));
-                } catch (Exception error) {
-                    MessageBox.Show(error.Message, "Suncat", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                }
+                    try { held = gate.WaitOne(TimeSpan.FromSeconds(45)); }
+                    catch (AbandonedMutexException) { held = true; }
+                    if (!held) throw new TimeoutException("Another Suncat window is still starting.");
+                    using (var wake = new EventWaitHandle(false, EventResetMode.AutoReset, instance, out first)) {
+                        if (!first) { wake.Set(); return; }
+                        var updates = new UpdateStore(Package.Current());
+                        string issue = null;
+                        try {
+                            if (updates.Redirect(new Version(Release), Application.ExecutablePath, UpdateStore.HostBusy, UpdateStore.Start)) return;
+                        } catch (Exception) {
+                            issue = "Suncat could not verify its saved update. Opening this copy without applying it.";
+                        }
+                        gate.ReleaseMutex();
+                        held = false;
+                        Application.Run(new HostWindow(wake, null, updates, issue));
+                    }
+                } finally { if (held) gate.ReleaseMutex(); }
             }
         }
     }
