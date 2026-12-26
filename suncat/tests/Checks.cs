@@ -307,6 +307,10 @@ namespace Suncat {
         /** @brief Run in a new local test directory. No game, application or credentials are needed. */
         [STAThread]
         public static void Main(string[] argv) {
+            if (argv.Length == 4 && argv[0] == "--upgrade-from-original") {
+                UpgradeFromOriginal(argv[1], argv[2], argv[3]);
+                return;
+            }
             if (argv.Length == 3 && argv[0] == "--signed") {
                 SignedDelivery(argv[1], argv[2]);
                 return;

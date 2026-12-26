@@ -184,6 +184,9 @@ footer svg { width:15px; height:15px }
 .banner .text, .banner>a { margin-left:auto }
 .banner.amber { background:#322918; color:var(--amber); margin-top:20px }
 .banner.amber a { color:var(--amber) }
+.source-alert {flex-wrap:wrap}
+.source-alert span {flex:1 1 220px}
+.source-alert .text {color:inherit}
 .banner.red, .error { background:#351f27; color:var(--red) }
 .error { border-radius:10px; padding:12px 16px; font-size:14px; margin:14px 0 }
 .warning { color: var(--amber) }

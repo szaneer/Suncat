@@ -2,6 +2,14 @@
 
 Run commands from the repository root in a development checkout. Use separate, disposable test identities and displays. Never copy real PC settings, PINs, passwords, logs or controller data into a test. None of these commands should target an existing gaming host.
 
+## Changes in 0.2.1
+
+The dashboard tests use synthetic active and ended Windows sessions. They distinguish 10-bit SDR from HDR, compare 32 Hz and fractional refresh rates with desired modes, exclude encoder probes and track individual gamepad errors. Switching comparison targets must not send a configuration write. Check the small-screen layouts and the separate gamepad installation and connection messages.
+
+After signing, use the original 0.2.0 executable as a compatibility fixture and pass the new record and executable separately. Run inside the isolated Linux test container. The test verifies both releases, loads only the exact pinned 0.2.0 assembly and invokes its updater in a fresh temporary folder. It substitutes a local review and launch recorder. Neither executable's application entry point runs. Windows Attachment Services and SmartScreen still need a Windows test.
+
+    mono Suncat.Tests.exe --upgrade-from-original 0.2.0/Suncat.exe stable.txt 0.2.1/Suncat.exe
+
 ## Changes in 0.2.0
 
 Tests cover the signed manifest and disabled update check, failed downloads, Windows policy rejection, tampered records and images, upgrade while busy, startup rollback, loss of a public certificate, exact local origin checks, two Tailscale peers and restoration of distributed files while preserving private settings. The Python signer tests use ephemeral keys. See the [release guide](../windows/Updates.md). Run the [loopback TLS test](dashboard_tls.py) in the same isolated container as the test executable, with Python 3 and OpenSSL installed.

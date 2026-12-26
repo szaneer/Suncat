@@ -1,8 +1,8 @@
-Suncat 0.2.0  |  Windows 11 x64 preview
+Suncat 0.2.1  |  Windows 11 x64 preview
 
 Coming from 0.1.2 or earlier? Wait until your stream ends. Keep another
 way in if connecting remotely. Stop the host and exit the old launcher.
-Open this copy and look for Suncat 0.2.0. Keep your existing Suncat folder.
+Open this copy and look for Suncat 0.2.1. Keep your existing Suncat folder.
 Your account, settings, paired devices and driver installations stay in place.
 
 The EXE has no Windows publisher signature. Verify it against the SHA-256
@@ -96,6 +96,11 @@ Tray, updates and repair
   backups of your config and any custom assets before making changes.
 
 Display checks
+- In the dashboard, choose Diagnostics then Check the source display. Compare
+  the captured desktop and refresh rate with your goal. A 32 Hz Remote
+  Desktop display can limit a 60 fps request. HEVC 10-bit can still be SDR.
+- Choose Check controller input to review gamepad creation failures. Verify
+  buttons in Windows Game Controllers during a stream. Drivers are separate.
 - H01 or H02. Remote Desktop can hide the local display hardware. Keep a
   way back in and try from the PC's main desktop. No reboot is required.
 - H03. If safe to do so, use Extend instead of Duplicate in Display settings.

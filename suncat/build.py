@@ -139,7 +139,7 @@ def compiler_args(tests=False):
     args.extend('windows/' + p.name for p in sorted(WINDOWS.glob('*.cs')))
     if tests:
         args.extend(['-main:Suncat.Checks', 'tests/Checks.cs', 'tests/Onboarding.cs', 'tests/PanelTests.cs',
-                     'tests/DesktopTests.cs'])
+                     'tests/DesktopTests.cs', 'tests/Upgrade.cs'])
     return args
 
 

@@ -3,6 +3,8 @@
  * Display targets belong to the client. Only explicit host changes go to Sunshine.
  */
 
+import { newCapture, captureLine } from './capture.js'
+
 /** @brief Client profiles. Bitrates are starting points, in Mbps. */
 export const profiles = [
   { id: 'deck', label: 'Handheld', resolution: '1280x800', fps: 60, hdr: false, rate: 15,
@@ -73,6 +75,7 @@ export function readHost(log = '') {
   const displays = readDisplays(text)
   let backend = '', gpu = '', codecs = [], sessions = 0, codec = '', audio = '', color = '', size = ''
   let bitrate = null, fatal = false, connectedAt = '', lastEvent = '', startup = '', videoEncryption = false
+  let capture = null
   for (const raw of text.split(/\r?\n/)) {
     const gpuLine = /^Device Description\s*:\s*(.+)$/.exec(raw)
     if (gpuLine) gpu = gpuLine[1].trim().slice(0, 90)
@@ -89,6 +92,11 @@ export function readHost(log = '') {
     }
     if (line === 'Video encryption enabled') videoEncryption = true
     if (line === 'CLIENT CONNECTED') {
+      if (!sessions) {
+        capture = newCapture()
+        codec = color = size = ''
+        bitrate = null
+      } else if (capture) capture.shared = true
       sessions++
       connectedAt = lastEvent = when
       audio = ''
@@ -97,6 +105,7 @@ export function readHost(log = '') {
       if (!sessions) videoEncryption = false
       lastEvent = when
     }
+    if (sessions) captureLine(capture, line)
     if (line.startsWith('Found H.264 encoder:')) {
       codec = color = size = ''
       bitrate = null
@@ -112,7 +121,7 @@ export function readHost(log = '') {
     if (/There will be no audio|Unable to initialize audio capture/.test(line)) audio = 'Unavailable'
   }
   return { backend, gpu, codecs, displays, fatal, sessions, lastEvent, startup, connectedAt, videoEncryption,
-    codec, bitrate, color, audio, size }
+    codec, bitrate, color, audio, size, capture }
 }
 
 /** @brief Human-readable encoder names from the Sunshine backend identifier. */

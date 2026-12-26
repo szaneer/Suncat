@@ -69,8 +69,11 @@ export function observations(data) {
     notes.push('Decoding fell behind. Check hardware decoding on the Deck or try a lower resolution.')
   if (data.rendered < data.decoded * .94 || (budget && data.render > 1.1 * budget))
     notes.push('Rendering is a constraint. Check the display refresh rate, frame pacing and the Deck’s workload.')
-  if (budget && data.incoming < fps * .92 && !(data.loss > .1 || data.jitter > .5 || data.host > budget))
-    notes.push('Fewer frames arrived than requested. Check the game’s frame rate, capture display and encoder.')
+  if (budget && data.incoming < fps * .92 && !(data.loss > .1 || data.jitter > .5 || data.host > budget)) {
+    if (fps >= 59 && data.incoming >= 28 && data.incoming <= 33 && data.rendered >= data.incoming * .94)
+      notes.push('About 30 frames per second arrived and most were displayed. Open Diagnostics → Check the source display. A low refresh rate in Remote Desktop, a game cap or little motion can explain this.')
+    else notes.push('Fewer frames arrived than requested. Check the game’s frame rate, capture display and encoder.')
+  }
   if (!notes.length && fps && data.rendered >= fps * .95)
     notes.push('Rendered frame rate was within 5% of the target or higher. Test input feel in a game before increasing quality.')
   return notes

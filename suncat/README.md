@@ -52,6 +52,12 @@ The built-in LCD is 60 Hz SDR. On external displays, check the entire dock, cabl
 
 ### Measure and experiment
 
+**Check the signal in 0.2.1.** After starting a stream, open **Diagnostics → Check the source display**. Compare the captured desktop, refresh rate and encoder color with the Deck, Mac or TV mode you want. This view ignores startup probes and keeps the last stream separate from a new one. Switching targets is read-only. An active 32 Hz desktop can explain receiving about 32 frames per second at a 60 fps request. A 4K stream can be scaled from a smaller desktop. HEVC Main10 can carry SDR. Check the encoder for HDR and confirm HDR on the TV itself.
+
+Keep Remote Desktop available if it's your only way back in. It can replace the console display with a slower SDR desktop and consume bandwidth alongside Moonlight. A listed monitor or installed driver cannot tell you which screen is actually being captured. Test the console with a local sign-in or another verified way to reconnect. Check the Windows display mode, Windows HDR and the game's output, then compare a moving scene with Moonlight statistics.
+
+**Check the controller.** A Steam virtual controller on the Deck is only the client half. Use **Diagnostics → Check controller input** to review host-side failures, then open Windows Game Controllers with `joy.cpl` during a stream and verify button responses. A compatible driver file can still be inactive. Sunshine supports [Virtual HID](https://github.com/LizardByte/libvirtualhid/releases/latest) with a machine license and the retired [ViGEmBus](https://github.com/nefarius/ViGEmBus) fallback for Xbox 360 and DualShock 4. Suncat does not install, license or start kernel drivers.
+
 Open the [Latency Lab](experiments/README.md) for a phone-based button-to-screen test, camera simulations and learned upscaling. The measurement tab works with regular Moonlight. For an actual streaming experiment, [install the separate Lab client](experiments/README.md#try-a-real-stream-on-the-deck) on the Deck, pair it independently and open **Suncat Lab** in an SDR shortcut. Try one effect at a time. Check the performance report and use the ordinary client for HDR.
 
 ## Headless mode

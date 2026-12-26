@@ -191,6 +191,9 @@ namespace Suncat {
             var access = Access.Read(this);
             var adapters = VpnStatus.Adapters();
             string hints = localOnly ? "" : access.Meta(adapters) + access.PairingHints(adapters);
+            if (!localOnly && Environment.OSVersion.Platform == PlatformID.Win32NT &&
+                System.Windows.Forms.SystemInformation.TerminalServerSession)
+                hints += "<meta name=\"suncat-remote-desktop\" content=\"1\">";
             string local = !localOnly && HostConfig.ValidateLan(address) ? address : "";
             using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream("suncat.zip"))
             using (var zip = new ZipArchive(input, ZipArchiveMode.Read)) {

@@ -235,7 +235,44 @@ def run(browser):
     expect(page.locator('.command')).not_to_contain_text('SUNCAT_')
     page.set_viewport_size({'width':1440,'height':960})
     page.keyboard.press('Escape')
+    fixture.data['logs'] = LOGS + """[2026-11-03 19:56:34.103]: Info: CLIENT CONNECTED
+[2026-11-03 19:56:34.108]: Info: Desktop resolution [2304x1426]
+[2026-11-03 19:56:34.109]: Info: Desktop format [B8G8R8A8_UNORM]
+[2026-11-03 19:56:34.109]: Info: Display refresh rate [32Hz]
+[2026-11-03 19:56:34.110]: Info: Requested frame rate [60fps]
+[2026-11-03 19:56:34.111]: Info: Creating encoder [hevc_nvenc]
+[2026-11-03 19:56:34.112]: Info: Color coding: SDR (Rec. 709)
+[2026-11-03 19:56:34.113]: Info: Color depth: 10-bit
+[2026-11-03 19:56:34.116]: Warning: Couldn't setup connection to ViGEm for gamepad support [E0000001]
+"""
+    before = len(fixture.requests)
+    button(page,'Refresh host').click()
+    expect(page.get_by_text('Streaming now',exact=True)).to_be_visible()
+    button(page,'Check source').click()
+    expect(page.get_by_text('32 Hz',exact=True)).to_be_visible()
+    expect(page.get_by_text('Source refresh is too low',exact=True)).to_be_visible()
+    expect(page.get_by_text('The host encoded 10-bit SDR.',exact=False)).to_be_visible()
+    shot(page,'source-display')
+    page.set_viewport_size({'width':360,'height':780})
+    page.get_by_role('combobox',name='Compare with').select_option(index=1)
+    expect(page.get_by_text('The host encoded 10-bit SDR.',exact=False)).to_have_count(0)
+    shot(page,'source-mobile')
+    fixture.data['logs'] += '[2026-11-03 20:00:00.000]: Info: CLIENT DISCONNECTED\n'
+    button(page,'Refresh measurements').click()
+    expect(page.get_by_text('Last stream',exact=True)).to_be_visible()
+    page.keyboard.press('Escape')
+    button(page,'Check input').click()
+    expect(page.get_by_role('dialog').get_by_text('Windows could not connect to ViGEmBus.',exact=False)).to_be_visible()
+    shot(page,'controller-mobile')
+    page.keyboard.press('Escape')
+    assert len(fixture.requests)==before
+    fixture.data['logs'] = LOGS
+    page.set_viewport_size({'width':1440,'height':960})
+    button(page,'Refresh host').click()
+    expect(button(page,'Check source')).to_have_count(0)
     button(page,'Diagnostics').click()
+    button(page,'Check the source display').click()
+    expect(page.get_by_text('Startup encoder tests are excluded.',exact=False)).to_be_visible()
     button(page,'Read a session report').click()
     report = page.get_by_label('Session report file')
     report.set_input_files({'name':'empty.txt','mimeType':'text/plain','buffer':b'This is not a report.'})

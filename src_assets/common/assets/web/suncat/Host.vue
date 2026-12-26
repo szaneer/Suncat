@@ -16,6 +16,8 @@ import { api, removeApp, saveSettings } from './api.js'
 import { readHost, encoderName, profiles, displayName, steamApp, addressFor, tailnetAddress, wireAddress, enabled, friendlyName } from './model.js'
 import Scene from './Scene.vue'
 import Performance from './Performance.vue'
+import Capture from './Capture.vue'
+import { belowRate, rateLabel } from './capture.js'
 import Settings from './Settings.vue'
 import Pairing from './Pairing.vue'
 import Target from './Target.vue'
@@ -61,6 +63,14 @@ const endpoints = computed(() => [
 ].filter(item => item.value))
 const endpoint = computed(() => endpoints.value[0]?.value ?? '')
 const display = computed(() => displayName(host.value.displays, config.value.output_name))
+const capture = computed(() => host.value.capture)
+const slowSource = computed(() => !offline.value && !localOnly && !capture.value?.shared &&
+  belowRate(capture.value?.refresh, capture.value?.requested))
+const gamepadIssue = computed(() => ({
+  bus:'Windows could not connect to ViGEmBus.',
+  attach:'Windows could not create a virtual gamepad.',
+  policy:'The selected Virtual HID Driver is unavailable or unlicensed.',
+})[capture.value?.gamepad] || '')
 const active = computed(() => host.value.sessions > 0 && !offline.value)
 const failed = computed(() => host.value.fatal && !active.value)
 const heading = computed(() => offline.value ? 'Host unreachable' : localOnly ? 'Dashboard only' : active.value ? 'Streaming now' :
@@ -397,6 +407,11 @@ onBeforeUnmount(() => {
             <div><Radio/><div><small>{{ active && host.bitrate ? 'Encoder target' : 'Stream port' }}</small><strong>{{ active && host.bitrate ? (host.bitrate / 1e6).toFixed(1)+' Mbps' : port }}</strong></div></div>
           </div>
         </section>
+        <div v-if="slowSource" class="banner amber source-alert">
+          <Monitor/>
+          <span>{{active ? 'Current stream' : 'Last stream'}} · {{rateLabel(capture.refresh)}} Hz source for a {{rateLabel(capture.requested)}} fps request</span>
+          <button class="text" @click="open('capture')">Check source <ChevronRight/></button>
+        </div>
         <div class="dashboard">
           <section class="panel pad targets">
             <div class="row"><h2>Deck shortcuts</h2>
@@ -430,8 +445,9 @@ onBeforeUnmount(() => {
               <button v-if="devices.length && devices.length<3 && !localOnly" class="dashed" :disabled="offline" @click="open('pair')"><Plus/> Pair another device</button>
           </section>
         </div>
-        <div v-if="controllerMissing" class="banner amber"><CircleAlert/> No compatible gamepad driver detected.
-          <a href="/troubleshooting#virtualhid">Check input <ArrowUpRight/></a></div>
+        <div v-if="gamepadIssue || controllerMissing" class="banner amber source-alert"><CircleAlert/>
+          <span>{{ gamepadIssue || 'No compatible gamepad driver detected.' }}</span>
+          <button class="text" @click="open('gamepad')">Check input <ChevronRight/></button></div>
       </template>
 
       <template v-else-if="page==='devices'">
@@ -545,6 +561,19 @@ onBeforeUnmount(() => {
     <p class="small">A sent packet alone cannot confirm wake. Reconnect in Moonlight to verify that the host is available.</p>
   </Modal>
   <Performance v-if="dialog==='performance'" @close="close"/>
+  <Capture v-if="dialog==='capture'" :capture="capture" :active="active" :busy="refreshing" :offline="offline"
+    :rdp="hint('remote-desktop')==='1'" @refresh="refresh()" @performance="open('performance')" @close="close"/>
+  <Modal v-if="dialog==='gamepad'" label="Diagnostics" title="Controller input" @close="close">
+    <p v-if="gamepadIssue" class="warning">{{active?'Current stream':'Last stream'}} · {{gamepadIssue}}</p>
+    <p>The Deck can recognize a controller before Windows has a virtual gamepad. Start a stream and check the buttons in Windows Game Controllers (joy.cpl).</p>
+    <div class="status-list">
+      <div>Host input <b>{{config.controller==null||enabled(config.controller)?'Enabled':'Off'}}</b></div>
+      <div>ViGEmBus <b>{{input.vigembus?.version_compatible ? 'Version supported' : input.vigembus ? 'No compatible version reported' : 'Unknown'}}</b></div>
+      <div>Virtual HID Driver <b>{{input.virtualhid?.version_compatible ? 'Check license' : input.virtualhid ? 'No compatible version reported' : 'Unknown'}}</b></div>
+    </div>
+    <p class="small">Check the device and driver in Windows before changing input settings. ViGEmBus is retired and supports Xbox 360 or DualShock 4 emulation. Virtual HID requires a license. A version check alone cannot confirm input.</p>
+    <a href="/troubleshooting#virtualhid" class="link-row"><Gamepad2/>Review host input options <ArrowUpRight/></a>
+  </Modal>
   <Modal v-if="dialog==='health'" title="Host diagnostics" label="Status" @close="close">
     <div class="status-list">
       <div>Host <b>{{offline?'Unavailable':hostName}}</b></div>
@@ -559,6 +588,8 @@ onBeforeUnmount(() => {
       <div>Last session event <b>{{host.lastEvent || 'None recorded'}}</b></div>
     </div>
     <p class="small">Activity and capabilities come from Sunshine’s current log. To measure delivered fps and latency, open Moonlight’s performance overlay with Ctrl + Alt + Shift + S.</p>
+    <button class="link-row" @click="open('capture')"><Monitor/> Check the source display <ChevronRight/></button>
+    <button v-if="config.platform==='windows'" class="link-row" @click="open('gamepad')"><Gamepad2/> Check controller input <ChevronRight/></button>
     <button class="link-row" @click="open('performance')"><ChartNoAxesCombined/> Read a session report <ChevronRight/></button>
     <div class="actions"><a class="text" href="/troubleshooting#logs">View logs <ArrowUpRight/></a><button class="secondary" :disabled="busy || active || offline" @click="open('restart')">Restart host</button></div>
   </Modal>
