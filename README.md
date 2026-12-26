@@ -1,10 +1,12 @@
-# Suncat 0.2.1 for Windows 11 x64
+# Suncat 0.2.2 for Windows 11 x64
 
-[Source and build guide](https://github.com/szaneer/Suncat/tree/c53775abc1a262c122267fa4fc0fe4cdb614b6ba/suncat) · [Downloads and SHA-256 checksums](windows-x64/0.2.1) · [Release signature format](https://github.com/szaneer/Suncat/blob/c53775abc1a262c122267fa4fc0fe4cdb614b6ba/suncat/windows/Updates.md)
+[Source and build guide](https://github.com/szaneer/Suncat/tree/0ffd26fa8238b2996073f2591058f7e0513e0044/suncat) · [Downloads and SHA-256 checksums](windows-x64/0.2.2) · [Release signature format](https://github.com/szaneer/Suncat/blob/0ffd26fa8238b2996073f2591058f7e0513e0044/suncat/windows/Updates.md)
 
 The Windows launcher is a preview without an Authenticode publisher signature. Keep Windows protection enabled. The updater verifies the signed manifest and executable. A 0.1.x launcher requires a one-time manual upgrade. Finish your stream and exit the old launcher before opening the new copy. Keep your existing config folder.
 
 Source for every build is linked in its SOURCE.txt. Suncat uses GPLv3. Microsoft WebView2 components are distributed under the accompanying license. Third-party notices are also embedded in the launcher.
+
+On 0.2.0 or 0.2.1, choose **Check now** and **Update to 0.2.2**. Finish playing, stop the host, exit and reopen your existing launcher. This version keeps the built-in dashboard open during sign-in. If you dismiss the login prompt, choose **Sign in again** in the dashboard.
 
 ## Suncat for Mac
 
