@@ -22,7 +22,7 @@
 
 - Stream through [Sunshine v2026.914.233613](https://github.com/SunshineStream/Sunshine/releases/tag/v2026.914.233613) using its existing GameStream protocol and encoders. The launcher verifies the pinned Windows release, then installs Suncat's local dashboard.
 - Choose private Ethernet, one Tailscale device, one WireGuard peer, or a combination. The launcher can install the official Windows VPN apps. They keep your credentials and keys. Administration stays on the host PC, with UPnP disabled.
-- Use a physical display or try a temporary display with an **existing** compatible SudoVDA driver. No drivers are bundled.
+- Use a physical display, an existing SudoVDA installation or [a virtual monitor on demand](suncat/session/README.md#use-a-temporary-display) in the optional Suncat Session kit. [Watch the walkthrough](suncat/screens/virtual-display.mp4) with simulated devices. Windows drivers are installed separately.
 - Test the ordinary Moonlight client first. The [setup guide](suncat/README.md) distinguishes tested software paths from targets such as NVENC, headless HDR and 120 Hz that still need a hardware test.
 
 **Measure your setup** with the [offline Latency Lab](suncat/experiments/README.md#measure-with-a-phone). Compare two streams using a phone, try a simulated camera turn and inspect a learned 2× upscaler. The optional [Suncat Lab client](suncat/experiments/README.md#try-a-real-stream-on-the-deck) brings both SDR experiments to a separate build of Moonlight. [Read the measurements and limits](suncat/experiments/README.md#evidence-and-limits).

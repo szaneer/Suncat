@@ -6,6 +6,10 @@ This preview pairs the original **Suncat 0.2.2** launcher with an optional **Sun
 
 **New in 1.1.0** — Put a virtual monitor on standby, have Suncat connect it when you start a virtual host, then release it when you stop. See [Use a temporary display](#use-a-temporary-display). Keep a compatible Windows display driver installed. The kit contains no drivers.
 
+[**Watch the virtual display walkthrough**](../screens/virtual-display.mp4) · [English captions](../screens/virtual-display.vtt)
+
+The silent 64-second walkthrough uses the released WinForms controls with simulated devices. It skips the Windows and installer prompts. It shows 1080p120 in SDR and 4K60 HDR as separate checks.
+
 **Before going remote**, pair the client, verify ordinary streaming and keep an independent way to sign back into Windows. Moving off Remote Desktop can leave the PC unlocked and visible locally. A virtual monitor cannot guarantee privacy. If the selected display disappears during play, the current Sunshine engine can select another screen. Stop the stream before changing monitors.
 
 | On standby | While the virtual host runs |

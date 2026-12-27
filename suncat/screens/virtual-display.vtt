@@ -1,0 +1,31 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:06.000
+Simulated devices. Keep a way back in. Remote Desktop has its own screen. If Windows App is your only way in, stay connected. Try the next steps when you’re at the PC.
+
+00:00:06.000 --> 00:00:13.000
+Set up one virtual screen. Open Suncat 0.2.2 and stop the host. Choose Display setup in Session. Review the driver in Virtual Driver Control’s Dashboard.
+
+00:00:13.000 --> 00:00:20.000
+Extend the desktop. Keep your physical screen as the main display. Choose Extend for one virtual monitor, then Refresh in Session.
+
+00:00:20.000 --> 00:00:26.000
+Put the screen on standby. Move your work off the virtual screen. Choose Use on demand and confirm. The physical screen stays connected.
+
+00:00:26.000 --> 00:00:32.000
+Connect with Moonlight. Choose Start with temporary screen. In Moonlight, enable Optimize game settings, then open Desktop.
+
+00:00:32.000 --> 00:00:39.000
+Try 120 fps in SDR. Select 1080p120 and a 120 Hz output. Run Check motion. Compare the Windows refresh rate with Moonlight’s rendered fps.
+
+00:00:39.000 --> 00:00:46.000
+Check 4K HDR separately. Try 4K60 HDR on an HDR display. Look for HDR active in Windows and confirm HDR in the stream. A TV badge alone can be misleading.
+
+00:00:46.000 --> 00:00:52.000
+Test input from the Deck. Use a gamepad layout. Choose Test controller, press and release A twice on the Deck, then try both sticks in a game.
+
+00:00:52.000 --> 00:00:58.000
+Stop the virtual host. End the game and the Moonlight stream. Choose Stop virtual host to release the temporary screen.
+
+00:00:58.000 --> 00:01:04.000
+Ready for next time. Start the host again whenever you play. To keep a second screen active without streaming, choose Extend now.
