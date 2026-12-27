@@ -118,7 +118,15 @@ mkdir -p cmake-build-suncat
 x86_64-w64-mingw32-g++ -std=c++17 -I../SudoVDA/Common/Include -c suncat/tests/DisplayLayout.cpp -o cmake-build-suncat/DisplayLayout.obj
 ```
 
-On a Windows 11 test PC with a compatible driver, use the main console and keep a second way back in. Confirm setup with a regular screen, then try headless mode. Check the returned image with a harmless test window on the virtual screen. Verify that no other display is streamed, the original screen is restored on disconnect and the virtual monitor disappears when the host stops. Repeat after sleep. If the Windows session cannot see local displays, report just the error code in [Headless mode](../README.md#headless-mode).
+The same file checks the Session companion against the Windows SDK. It covers the input and output records of the display configuration APIs, nonpersistent flags, active HDR reporting, hardware and bus detection, WTS fields and XInput button offsets. The Windows 11 color checks require current headers. To exercise those checks with the MinGW headers bundled in Zig 0.14.1, use the following command.
+
+```sh
+zig c++ -target x86_64-windows-gnu -std=c++17 -DNTDDI_VERSION=0x0A00000F -Wall -Wextra -Werror -I../SudoVDA/Common/Include -c suncat/tests/DisplayLayout.cpp -o cmake-build-suncat/DisplayLayout.win11.obj
+```
+
+This compile-only test needs no installed Windows driver. The separate [Session interop tests](../session/README.md#build-and-test) exercise the managed code with synthetic data.
+
+On a Windows 11 test PC with a compatible SudoVDA driver, use the main console and keep a second way back in. Confirm setup with a regular screen, then try headless mode. Check the returned image with a harmless test window on the virtual screen. Verify that no other display is streamed, the original screen is restored on disconnect and the virtual monitor disappears when the host stops. Repeat after sleep. If the Windows session cannot see local displays, report just the error code in [Headless mode](../README.md#headless-mode).
 
 ## Actual Sunshine and Moonlight media test
 
