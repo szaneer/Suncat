@@ -1,0 +1,7 @@
+Suncat offline setup guide for Suncat 0.2.2 and Session 1.1.0
+https://github.com/szaneer/Suncat/tree/fc8f29a2a1c79c052f95c2e84e5bcd392a1e840d/suncat/walkthrough
+https://github.com/szaneer/Suncat/archive/fc8f29a2a1c79c052f95c2e84e5bcd392a1e840d.zip
+
+Extract the ZIP, open Suncat-Setup-Guide.html and choose Virtual display.
+All three recordings use simulated devices. The guide works offline and
+makes no changes to your computer. It includes no installer or driver.
