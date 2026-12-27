@@ -1,7 +1,12 @@
 /** @file Playback only. All media is embedded. No network or filesystem APIs. */
 const get=id=>document.getElementById(id)
 const video=get('video'), slider=get('seek'), toggle=get('toggle')
-const files=[video.getAttribute('src'),video.dataset.wire]
+const files=[video.getAttribute('src'),video.dataset.wire,video.dataset.panel]
+const sections=[
+  ['full','Set up your gaming PC','Windows 11 to Steam Deck · Includes Tailscale and Moonlight pairing'],
+  ['wire','Use an existing WireGuard tunnel','Windows 11 to Steam Deck · Requires a separate profile on each device'],
+  ['panel','Use a virtual display','Suncat Session 1.1.0 · Windows 11, Moonlight and an external TV']
+]
 let movie=0,chapter=-1,gate=-1,failed=false,tick=0
 const current=()=>films[movie]
 const duration=()=>Number.isFinite(video.duration)?video.duration:current().end
@@ -130,7 +135,7 @@ function rows(id,items) {
   })
 }
 
-/** @brief Switch between the two recorded paths, preserving playback speed and step mode. */
+/** @brief Switch between the recorded paths, preserving playback speed and step mode. */
 function selectFilm(id) {
   video.pause()
   if(id!==movie) {
@@ -138,11 +143,10 @@ function selectFilm(id) {
     failed=false
     video.src=files[id]
   }
-  get('full').setAttribute('aria-pressed',String(id===0))
-  get('wire').setAttribute('aria-pressed',String(id===1))
-  get('title').textContent=id?'Use an existing WireGuard tunnel':'Set up your gaming PC'
-  get('subtitle').textContent=id?'Windows 11 to Steam Deck · Requires a separate profile on each device':
-    'Windows 11 to Steam Deck · Includes Tailscale and Moonlight pairing'
+  sections.forEach(([key],index)=>get(key).setAttribute('aria-pressed',String(index===id)))
+  get('player').classList.toggle('wide',id===2)
+  get('title').textContent=sections[id][1]
+  get('subtitle').textContent=sections[id][2]
   rows('chapters',current().steps)
   rows('transcript',current().captions)
   get('duration').textContent=format(Math.ceil(current().end))
@@ -151,8 +155,7 @@ function selectFilm(id) {
   seek(0,false)
 }
 
-get('full').onclick=()=>selectFilm(0)
-get('wire').onclick=()=>selectFilm(1)
+sections.forEach(([key],id)=>{ get(key).onclick=()=>selectFilm(id) })
 get('resumeSetup').onclick=()=>{
   selectFilm(0)
   toggle.focus()
@@ -208,4 +211,4 @@ document.addEventListener('keydown',e=>{
     seek(video.currentTime+(e.key==='ArrowLeft'?-5:5),false)
   }
 })
-selectFilm(0)
+selectFilm(location.hash==='#virtual-display'?2:0)

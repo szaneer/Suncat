@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """@file
-@brief Play the single-file guide offline and verify both recordings, chapters and pause points.
+@brief Play the single-file guide offline and verify all recordings, chapters and pause points.
 """
 from pathlib import Path
 import shutil
@@ -28,7 +28,9 @@ def audit(page, name, width, height, axe=False):
     page.set_viewport_size({'width': width, 'height': height})
     page.evaluate('document.fonts.ready')
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'), name
-    assert page.evaluate('video.videoWidth===1440 && video.videoHeight===900 && !failed && !video.error'), name
+    assert page.evaluate('video.videoWidth===(movie===2?1600:1440) && video.videoHeight===900 && !failed && !video.error'), name
+    assert page.locator('nav [aria-pressed=true]').count()==1
+    assert page.evaluate('Array.from(document.querySelectorAll("nav button")).every(el=>el.scrollWidth<=el.clientWidth+1)'), name
     assert page.locator('#toggle').bounding_box()['width'] >= 35
     assert page.locator('#seek').bounding_box()['width'] >= 30
     page.mouse.move(1, 1)
@@ -65,7 +67,7 @@ def sweep(page, count):
     print('Playback and all pause points passed for',count,'steps')
 
 
-def verify(browser):
+def offline_page(browser, fragment=""):
     """@brief Supply precisely one local document and block every external fetch."""
     page=browser.new_page(viewport={'width':1480,'height':1024},color_scheme='dark',offline=True)
     page.set_default_timeout(18000)
@@ -80,7 +82,13 @@ def verify(browser):
         errors.append('Unexpected external resource')
         return request.abort()
     page.route('**/*',route)
-    page.goto(PAGE)
+    page.goto(PAGE+fragment)
+    return page, errors
+
+
+def verify(browser):
+    """@brief Check the original onboarding and WireGuard paths with the complete offline bundle."""
+    page, errors=offline_page(browser)
     until(page,'video.readyState>=2')
     assert not errors,errors
     assert page.locator('#transcript li').count()==14
@@ -120,7 +128,37 @@ def verify(browser):
     expect(page.locator('#chapterTitle')).to_have_text('Prepare the PC')
     assert not errors,errors
     page.close()
-    print('Both recordings, both themes, chapter and transcript controls passed offline.')
+    verify_display(browser)
+    print('All three recordings, both themes, chapter and transcript controls passed offline.')
+
+
+def verify_display(browser):
+    """@brief Verify the wide Session recording, the device-specific guidance and switching back to a prior clip."""
+    page, errors=offline_page(browser,'#virtual-display')
+    until(page,'movie===2 && video.readyState>=2 && video.duration===64')
+    expect(page.locator('#panel')).to_have_attribute('aria-pressed','true')
+    expect(page.locator('#chapterTitle')).to_have_text('Keep a way back in')
+    expect(page.locator('#instruction')).to_contain_text('Windows App')
+    expect(page.locator('#transcript li')).to_have_count(10)
+    expect(page.locator('#resumeSetup')).not_to_be_visible()
+    audit(page,'guide-display',1440,950,True)
+    page.emulate_media(color_scheme='light')
+    for width in (320,375,390,420,480,650,651,690,760,901,1101,1280):
+        audit(page,'guide-display-'+str(width),width,800,width in (320,760))
+    page.locator('#chapters button').nth(2).click()
+    expect(page.locator('#instruction')).to_contain_text('1280 × 800 at 60 Hz')
+    page.locator('#wire').click()
+    until(page,'movie===1 && video.readyState>=2 && video.duration<23')
+    page.locator('#panel').click()
+    until(page,'movie===2 && video.readyState>=2 && video.duration===64')
+    sweep(page,10)
+    expect(page.locator('#resumeSetup')).not_to_be_visible()
+    page.locator('#full').click()
+    until(page,'movie===0 && video.readyState>=2 && video.duration>65')
+    expect(page.locator('#chapterTitle')).to_have_text('Prepare the PC')
+    expect(page.locator('#stepMode')).to_be_checked()
+    assert not errors,errors
+    page.close()
 
 
 if __name__=='__main__':

@@ -16,7 +16,7 @@
 
 **Using a Mac?** Use the PC’s own private address followed by **:48189** in Moonlight. For developers, the separate [Suncat for Mac preview](https://github.com/szaneer/Suncat/tree/suncat-mac/suncat/macos) has a [source package](https://github.com/szaneer/Suncat/tree/suncat-releases/macos-source/0.1.0) and [42-second walkthrough](https://raw.githubusercontent.com/szaneer/Suncat/suncat-mac/suncat/screens/mac-preview.mp4). It needs an Apple silicon build and uses its own pairing. The recording shows the shared Qt interface on an isolated Linux desktop.
 
-These earlier recordings show the launcher and dashboard with simulated installs, accounts and devices. The Windows authorization prompts are omitted. The [offline setup guide](#offline-setup-guide) puts both recordings in one file and can pause at each step.
+These earlier recordings show the launcher and dashboard with simulated installs, accounts and devices. The Windows authorization prompts are omitted. The [offline setup guide](#offline-setup-guide) adds a separate virtual display preview and can pause at each step.
 
 ## First stream
 
@@ -47,7 +47,7 @@ These earlier recordings show the launcher and dashboard with simulated installs
 
 Choose **HEVC** with hardware decoding first. Leave headroom for audio, error correction, transport overhead and other traffic. Select a shortcut on the dashboard to adjust these numbers. The optional download is a Bash script for the Moonlight Flatpak. Transfer it privately to the Deck, mark it executable in Desktop Mode, add it to Steam as a non-Steam game, set the shortcut resolution to Native and test in Game Mode. The script contains a host address. Never post it publicly.
 
-The built-in LCD is 60 Hz SDR. On external displays, check the entire dock, cable, HDMI or DisplayPort, SteamOS output mode, HDR support and TV Game Mode. Verify 1080p120 and 4K60 separately before testing 4K120. The Deck, game, encoder, decoder and display must all sustain the target. Selecting a shortcut does not change the timing of a physical Windows display. A high-bandwidth 4K stream can feel slower than 800p on a congested connection.
+The built-in LCD is 60 Hz SDR. If the [virtual display](session/README.md#switch-between-the-lcd-deck-and-a-tv) is missing 1280 × 800, add that 16∶10 mode at 60 Hz in Virtual Driver Control before starting the host. On external displays, check the entire dock, cable, HDMI or DisplayPort, SteamOS output mode, HDR support and TV Game Mode. Verify 1080p120 and 4K60 separately before testing 4K120. The Deck, game, encoder, decoder and display must all sustain the target. Selecting a shortcut does not change the timing of a physical Windows display. A high-bandwidth 4K stream can feel slower than 800p on a congested connection.
 
 ### Play away
 
@@ -123,11 +123,13 @@ Compare every character with the corresponding line in the [repository copy](htt
 
 ## Offline setup guide
 
-Open `Suncat-Setup-Guide.html` in a browser with H.264 support. Choose **Full setup** or **WireGuard**. Turn on **Pause after each step** to follow along. Use the chapter list or select a line in the transcript to replay that moment. The guide only plays the preview. It cannot configure your PC or join a network.
+[Download the offline guide](https://raw.githubusercontent.com/szaneer/Suncat/suncat-releases/guides/1.1.0/Suncat-Setup-Guide-1.1.0.zip) · [Check the SHA-256](SHA256SUMS)
+
+Extract the ZIP and open `Suncat-Setup-Guide.html` in a browser with H.264 support. Choose **Full setup**, **WireGuard** or **Virtual display**. Turn on **Pause after each step** to follow along. Use the chapter list or select a line in the transcript to replay that moment. The guide only plays the preview. It cannot configure your PC or join a network.
 
 ![Suncat setup player with chapter controls and optional pauses](screens/guide.png)
 
-To build it locally, install the Node dependencies below, then run `python3 suncat/walkthrough/build.py`. The single HTML file in `cmake-build-suncat` includes both MP4s and their transcripts. See [the source](walkthrough) and [playback tests](tests/guide_ui.py).
+To build it locally, install the Node dependencies below, then run `python3 suncat/walkthrough/build.py`. The single HTML file in `cmake-build-suncat` includes all three MP4s and their transcripts. Append `#virtual-display` to the local file URL to open the display steps directly. See [the source](walkthrough) and [playback tests](tests/guide_ui.py).
 
 ## Build from source
 

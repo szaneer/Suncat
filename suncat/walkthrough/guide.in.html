@@ -15,6 +15,7 @@
   <nav aria-label="Recording">
     <button id="full" aria-pressed="true">Full setup</button>
     <button id="wire" aria-pressed="false">WireGuard</button>
+    <button id="panel" aria-pressed="false">Virtual display</button>
   </nav>
   <span class="privacy"><i></i> Offline</span>
 </header>
@@ -30,7 +31,7 @@
     <div class="viewer">
       <div class="player" id="player" role="group" aria-label="Setup video">
         <div class="media">
-          <video id="video" muted preload="auto" playsinline disablepictureinpicture aria-label="Silent recording with on-screen captions" aria-describedby="disclosure" src="data:video/mp4;base64,@@ONBOARDING@@" data-wire="data:video/mp4;base64,@@WIREGUARD@@"></video>
+          <video id="video" muted preload="auto" playsinline disablepictureinpicture aria-label="Silent recording with on-screen captions" aria-describedby="disclosure" src="data:video/mp4;base64,@@ONBOARDING@@" data-wire="data:video/mp4;base64,@@WIREGUARD@@" data-panel="data:video/mp4;base64,@@VIRTUAL-DISPLAY@@"></video>
           <p id="failure" hidden>Video playback needs a browser with H.264 support. You can still read the steps and transcript.</p>
         </div>
         <div class="controls">

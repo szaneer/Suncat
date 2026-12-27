@@ -6,7 +6,7 @@ This preview pairs the original **Suncat 0.2.2** launcher with an optional **Sun
 
 **New in 1.1.0** — Put a virtual monitor on standby, have Suncat connect it when you start a virtual host, then release it when you stop. See [Use a temporary display](#use-a-temporary-display). Keep a compatible Windows display driver installed. The kit contains no drivers.
 
-[**Watch the virtual display walkthrough**](../screens/virtual-display.mp4) · [English captions](../screens/virtual-display.vtt)
+[**Watch the virtual display walkthrough**](../screens/virtual-display.mp4) · [English captions](../screens/virtual-display.vtt) · [Interactive offline guide](../README.md#offline-setup-guide)
 
 The silent 64-second walkthrough uses the released WinForms controls with simulated devices. It skips the Windows and installer prompts. It shows 1080p120 in SDR and 4K60 HDR as separate checks.
 
@@ -61,6 +61,18 @@ On a PC with Virtual Display Driver, first try this with physical access and a w
 This option uses [Windows display configuration](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setdisplayconfig). Session requests a temporary layout for this sign-in without a driver restart or a saved topology. Sunshine can still change and restore Windows display settings during a stream. Check the layout after a restart. Standby disconnects the screen from the Windows desktop and leaves the driver installed. The temporary screen stays active across a brief Moonlight disconnect until you stop the host. There is one screen for that host. Separate clients do not get separate Windows desktops.
 
 If the button is missing, check the **main display**, **Extend** and **one virtual monitor** settings. Session skips standby on a clone, additional active monitors, an ambiguous or missing path, a locked desktop or Remote Desktop. If the PC normally has no physical primary, keep the installed virtual screen active or use an existing compatible SudoVDA installation. Session never puts the only monitor on standby. If setup or recovery fails, use Windows **Settings → System → Display** to confirm the primary and extend or disconnect the virtual monitor manually before retrying.
+
+### Switch between the LCD Deck and a TV
+
+Check the actual Windows modes on the **virtual** monitor before switching between handheld and TV play. The sample `vdd_settings.xml` in [Virtual Display Driver 26.12.3 for x64](https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/tag/26.12.3) lists 1920 × 1080, 2560 × 1440 and 3840 × 2160. Its [global rates](https://github.com/VirtualDrivers/Virtual-Display-Driver/blob/baae153a41ab5f2fae47a29268456116ecc12599/Virtual%20Display%20Driver%20(HDR)/MttVDD/Driver.cpp#L2784-L2795) include 60 and 120 Hz. A local installation can offer different modes.
+
+| Client screen | Host and Moonlight target | Verify |
+| --- | --- | --- |
+| Steam Deck LCD | 1280 × 800 at 60 Hz, SDR | If missing, add this 16∶10 mode in Virtual Driver Control. The sample list omits it. Keep the TV modes. |
+| External 120 Hz display | 1920 × 1080 at 120 Hz, SDR | Confirm the Deck output is also 120 Hz. Test 2560 × 1440 next. |
+| External HDR TV | 3840 × 2160 at 60 Hz, HEVC HDR | Check the Windows HDR state and streamed signal separately from the TV output. |
+
+End any stream and stop the host before changing driver settings. Allow for a display reset. If the PC has multiple GPUs, check the vendor app’s **GPU** panel and confirm Suncat Diagnostics reports the intended hardware encoder during a stream. Keep **Optimize game settings** enabled in Moonlight. Your account and device pairing can stay the same when you change modes.
 
 ### Check a controller independently of the display
 

@@ -30,8 +30,8 @@ CHAPTERS = {
          'Review your choices and select Install and start. Approve only the expected Windows prompts. '
          'Decline broad firewall exceptions and keep router port forwarding off.'),
         ('Local account', 'Create a local login',
-         'Use the browser the launcher opens on this PC. Check the exact local address https://127.0.0.1:48190/ '
-         'before creating a unique login. The local certificate is self-signed. Wait for the host to start, then sign in.'),
+         'In Suncat 0.2.2 use the built-in dashboard. Create a unique login, then sign in when Windows prompts you. '
+         'If you closed the prompt, choose Sign in again. Keep browser certificate warnings enabled.'),
         ('Dashboard', 'Pair in Moonlight',
          'On the PC, select Pair device. On the Deck, add the PC’s LAN or VPN address with :48189 at the end. '
          'Only approve your own request. Enter the PIN you see on the Deck and try Desktop.'),
@@ -58,6 +58,38 @@ CHAPTERS = {
         ('Review', 'Confirm and continue',
          'Save these settings, then install and start the host. With an existing host, apply your changes. '
          'Continue with the local login and pairing steps in Full setup.')
+    ],
+    'virtual-display': [
+        ('Simulated devices', 'Keep a way back in',
+         'Use the main Windows desktop. Remote Desktop has its own screen. If Windows App is your only way back, '
+         'keep it connected and wait until you have local access before installing drivers or moving the session.'),
+        ('Set up one virtual screen', 'Install one screen',
+         'Stop the host and leave the 0.2.2 launcher open. Choose Display setup in Session. Verify SignPath Foundation. '
+         'In Virtual Driver Control, use Dashboard → Download & install and review the separate driver approval.'),
+        ('Extend the desktop', 'Extend the desktop',
+         'Enable one virtual display. In Windows choose Extend and keep a physical screen as your main display. '
+         'For the LCD Deck, add 1280 × 800 at 60 Hz in Virtual Driver Control if it is missing. Refresh Session.'),
+        ('Put the screen on standby', 'Use on demand',
+         'Move open work off the virtual monitor. Choose Use on demand, then confirm. If your virtual monitor is the '
+         'only display, keep it active and use Start on virtual display instead.'),
+        ('Connect with Moonlight', 'Connect Moonlight',
+         'Choose Start with temporary screen. Keep Session open. In Moonlight enable hardware decoding and Optimize '
+         'game settings. Connect to the existing paired Suncat host and open Desktop.'),
+        ('Try 120 fps in SDR', 'Check 120 fps',
+         'Select a 120 Hz output on the client. Start at 1080p120 SDR, then try 1440p120. Compare the Windows mode '
+         'with the incoming and rendered fps during Check motion. Each number measures a different step.'),
+        ('Check 4K HDR separately', 'Verify 4K60 HDR',
+         'Try HEVC with HDR enabled and an external HDR display. Look for 3840 × 2160 at 59.94 or 60 Hz, HDR active '
+         'in Windows and an HDR stream in the host and client diagnostics. A 10-bit stream can still be SDR.'),
+        ('Test input from the Deck', 'Test your gamepad',
+         'Use a Steam gamepad layout. Choose Test controller. Press and release A twice on the Deck without touching '
+         'a controller on the PC. Confirm both sticks in a game. Avoid changing a working driver.'),
+        ('Stop the virtual host', 'Stop the host',
+         'Quit the game and end the stream. Choose Stop virtual host in Session. A brief client disconnect leaves '
+         'the screen available. Stop the host before unplugging anything because Sunshine can switch displays.'),
+        ('Ready for next time', 'Back on standby',
+         'Start another temporary host when you want to play. Extend now restores a regular second screen. '
+         'After a crash, reconnect or layout change, check the main monitor and virtual display in Windows Settings.')
     ],
 }
 
@@ -116,7 +148,7 @@ def build():
         'LICENSE': (fonts / 'LICENSE').read_text(encoding='utf-8').replace('--', '—'),
         **{name.upper(): encode((MEDIA / (name+'.mp4')).read_bytes()) for name in CHAPTERS}
     }
-    html = re.sub(r'@@([A-Z]+)@@', lambda match: values[match[1]], html)
+    html = re.sub(r'@@([A-Z-]+)@@', lambda match: values[match[1]], html)
     if '@@' in html:
         raise ValueError('Missing replacement in template')
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
