@@ -23,7 +23,7 @@ def main():
         subprocess.run(['cc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-O2', '-fPIC', '-shared',
                         str(here / 'native_fixture.c'), '-o', str(mock)], check=True)
         maps = ''.join(f'<dllmap dll="{name}.dll" target="native_fixture.so"/>\n'
-                       for name in ['cfgmgr32', 'setupapi', 'user32', 'xinput1_4'])
+                       for name in ['cfgmgr32', 'setupapi', 'user32', 'wtsapi32', 'kernel32', 'xinput1_4'])
         (directory / (exe + '.config')).write_text('<configuration>\n' + maps + '</configuration>\n', encoding='ascii')
         subprocess.run(['mono', exe, '--interop'], cwd=directory, check=True)
 

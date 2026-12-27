@@ -9,6 +9,8 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
@@ -210,7 +212,8 @@ namespace Suncat {
             using (var wrong = new MemoryStream(new byte[1166848])) Check(!SessionState.IsLauncher(wrong), "different version");
             using (var wrong = new MemoryStream()) Check(!SessionState.IsLauncher(wrong), "truncated launcher");
         }
-/** @brief Return test responses entirely in memory. No request reaches the network. */
+
+        /** @brief Return test responses entirely in memory. No request reaches the network. */
         private sealed class Stub : HttpMessageHandler {
             internal readonly Queue<HttpResponseMessage> Replies = new Queue<HttpResponseMessage>(); ///< Expected sequence.
             internal readonly List<Uri> Seen = new List<Uri>(); ///< Verify redirect enforcement.
@@ -302,6 +305,76 @@ namespace Suncat {
             Console.WriteLine("All three reference files matched their pinned lengths and SHA-256 hashes.");
         }
 
+        /** @brief Test scenes in the same order as the Linux-only native fixture. */
+        private enum NativeScene {
+            QhdHdr, Remote, Detached, Locked, Occupied, Denied, Truncated, FullHdSdr, UhdHdr, Legacy
+        }
+
+        /** @brief Fail if a query buffer or input desktop handle from the preceding test was leaked. */
+        [DllImport("native_fixture.so", ExactSpelling = true)]
+        private static extern int FixtureSelect(NativeScene scene);
+
+        /** @brief Bind the read-only methods without changing the production API or calling any transfer code. */
+        private static T DesktopReader<T>(string name) where T : class {
+            MethodInfo method = typeof(DesktopSwitch).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static);
+            return (T)(object)Delegate.CreateDelegate(typeof(T), method);
+        }
+
+        /** @brief Check native state parsing before, during and after a simulated desktop change. */
+        private static void DesktopInterop() {
+            var query = DesktopReader<Func<uint, int, int>>("Query");
+            var console = DesktopReader<Func<uint>>("WTSGetActiveConsoleSessionId");
+            var ordinary = DesktopReader<Func<bool>>("OrdinaryDesktop");
+            var input = new InputCheck();
+            bool connected;
+            foreach (NativeScene scene in Enum.GetValues(typeof(NativeScene))) {
+                Check(FixtureSelect(scene) == 1, "native release before " + scene);
+                uint target = console();
+                int protocol = query(7, 16), state = query(7, 8);
+                bool active = ordinary();
+                int user = target == 1 ? query(target, 5) : -1;
+                bool canMove = DesktopSwitch.Allowed(7, target, protocol, state, user == 0, active);
+                bool local = DesktopSwitch.Local(7, target, protocol, state, active);
+                bool expectedLocal = scene == NativeScene.QhdHdr || scene == NativeScene.FullHdSdr ||
+                    scene == NativeScene.UhdHdr || scene == NativeScene.Legacy;
+                Check(canMove == (scene == NativeScene.Remote), "move eligibility " + scene);
+                Check(local == expectedLocal, "console available " + scene);
+                Check(!DesktopSwitch.Allowed(7, target, protocol, state, user == 0, false), "background transfer " + scene);
+                if (scene == NativeScene.QhdHdr) {
+                    Check(!input.Poll(out connected) && connected, "initial controller released");
+                    Check(!input.Poll(out connected) && connected, "one press before disconnect");
+                } else if (scene == NativeScene.Denied || scene == NativeScene.Truncated) {
+                    Check(!active && user == -1, "ignore uncertain desktop " + scene);
+                    if (scene == NativeScene.Truncated) Check(protocol == -1 && state == -1, "short query");
+                } else if (scene == NativeScene.Occupied) {
+                    Check(user == 1 && protocol == 2 && active, "refuse occupied console");
+                } else if (scene == NativeScene.Locked) {
+                    Check(!active && target == 7 && state == 0, "lock while WTS active");
+                } else if (scene == NativeScene.Detached) {
+                    Check(!active && target == UInt32.MaxValue && state == 4, "no connected console");
+                    Check(Screens.Active().Count == 0, "display access denied");
+                } else if (scene == NativeScene.Remote) {
+                    var outputs = Screens.Active();
+                    Check(outputs.Single().Summary() == "3840 × 2160 · 32 Hz · SDR", "RDP source rate");
+                    Reject<InvalidOperationException>(() => Screens.OnlyVirtual(outputs), "reject RDP as virtual display");
+                    Check(!DeviceNode.Present(true), "absent gamepad bus");
+                    Check(!input.Poll(out connected) && !connected, "gamepad disconnected");
+                } else if (scene == NativeScene.FullHdSdr) {
+                    Check(Screens.OnlyVirtual(Screens.Active()).Summary() == "1920 × 1080 · 120 Hz · HDR off",
+                        "ten-bit signal and preference without HDR");
+                    Check(DeviceNode.Present(true), "gamepad bus returned");
+                    for (int poll = 0; poll < 4; poll++)
+                        Check(input.Poll(out connected) == (poll == 3) && connected, "require two fresh presses after reconnect");
+                } else if (scene == NativeScene.UhdHdr) {
+                    Check(Screens.OnlyVirtual(Screens.Active()).Summary() == "3840 × 2160 · 59.94 Hz · HDR active",
+                        "fractional UHD signal with active HDR");
+                } else if (scene == NativeScene.Legacy) {
+                    Check(Screens.OnlyVirtual(Screens.Active()).Color == "Advanced color", "legacy color indication");
+                }
+            }
+            Check(FixtureSelect(NativeScene.QhdHdr) == 1, "native desktop cleanup");
+        }
+
         /** @brief Invoke the production P/Invoke declarations on a Linux-only test library. */
         private static void Interop() {
             if (Environment.OSVersion.Platform != PlatformID.Unix) throw new PlatformNotSupportedException();
@@ -317,6 +390,7 @@ namespace Suncat {
             bool connected;
             for (int index = 0; index < 4; index++)
                 Check(input.Poll(out connected) == (index == 3) && connected, "native XInput");
+            DesktopInterop();
             Console.WriteLine("Verified x64 marshaling with synthetic Windows native data.");
         }
 

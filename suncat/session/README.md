@@ -97,4 +97,11 @@ python3 suncat/session/tests/interop.py
 python3 suncat/session/kit.py build cmake-build-suncat/Suncat-Session-Kit.zip
 ```
 
-The last step requires the exact metadata-checked launcher release. The isolated interop fixture tests native argument layouts, offsets, mode enumeration, monitor identity and controller sampling against synthetic data. It has no access to Windows drivers and cannot verify Windows session transfers. Test real driver installation, sign-in, capture, disconnect, recovery and game input on a Windows 11 test PC before depending on remote use.
+The last step requires the exact metadata-checked launcher release. The isolated interop fixture tests native argument layouts, offsets, mode enumeration, monitor identity and controller sampling against synthetic data. It also checks the following cases.
+
+- A 4K, 32 Hz Remote Desktop signal cannot qualify as a virtual monitor. A disconnected desktop can deny access to the Windows display list.
+- The handoff checks reject a locked desktop, an occupied console, missing permissions, truncated replies and a background window. The fixture checks that native query buffers and desktop handles are released.
+- A 120 Hz display with a 10-bit signal and an HDR preference can still be in SDR. Active 59.94 Hz and 119.88 Hz HDR signals are distinct from the older advanced color indication.
+- A missing gamepad bus and a disconnected controller are separate observations. A controller that reconnects has to register two new presses.
+
+The fixture makes no Windows changes and never calls the transfer program. Test real driver installation, sign-in, capture, disconnect, recovery and game input on a Windows 11 test PC before depending on remote use.
