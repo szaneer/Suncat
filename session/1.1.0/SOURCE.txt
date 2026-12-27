@@ -1,0 +1,4 @@
+Suncat Session 1.1.0 for Windows x64
+https://github.com/szaneer/Suncat/tree/0c0bc4418fc6a7df25c572db186323131667f308/suncat/session
+https://github.com/szaneer/Suncat/archive/0c0bc4418fc6a7df25c572db186323131667f308.zip
+https://github.com/szaneer/Suncat/tree/suncat-releases/windows-x64/0.2.2
