@@ -8,6 +8,14 @@ Source for every build is linked in its SOURCE.txt. Suncat uses GPLv3. Microsoft
 
 On 0.2.0 or 0.2.1, choose **Check now** and **Update to 0.2.2**. Finish playing, stop the host, exit and reopen your existing launcher. This version keeps the built-in dashboard open during sign-in. If you dismiss the login prompt, choose **Sign in again** in the dashboard.
 
+## Optional Suncat Session for Windows
+
+[Download the 1.0.0 kit](https://raw.githubusercontent.com/szaneer/Suncat/suncat-releases/session/1.0.0/Suncat-Session-Kit.zip) · [Guide and source](https://github.com/szaneer/Suncat/tree/a28ee14f618e67e132a7dd3696a14b37e06639d1/suncat/session) · [Kit signature and checksums](session/1.0.0)
+
+The kit contains the original 0.2.2 launcher and a separate tool for checking a virtual display, transferring your own active Remote Desktop session and testing motion and controller input. The project signature covers the ZIP. Neither Windows program has an Authenticode publisher signature. Driver installation is separate. Keep Windows security enabled.
+
+Read the recovery guide before moving a session. This disconnects Remote Desktop and may leave the PC unlocked and visible locally. The Windows handoff, driver setup and live stream still need verification on real hardware.
+
 ## Suncat for Mac
 
 [Download the 0.1.0 source and setup video](macos-source/0.1.0) · [Build guide](https://github.com/szaneer/Suncat/tree/suncat-mac/suncat/macos)
