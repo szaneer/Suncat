@@ -10,11 +10,11 @@ On 0.2.0 or 0.2.1, choose **Check now** and **Update to 0.2.2**. Finish playing,
 
 ## Optional Suncat Session for Windows
 
-[Download the 1.0.0 kit](https://raw.githubusercontent.com/szaneer/Suncat/suncat-releases/session/1.0.0/Suncat-Session-Kit.zip) · [Guide and source](https://github.com/szaneer/Suncat/tree/a28ee14f618e67e132a7dd3696a14b37e06639d1/suncat/session) · [Kit signature and checksums](session/1.0.0)
+[Download the 1.1.0 kit](https://raw.githubusercontent.com/szaneer/Suncat/7eb2889b6effb50e01980bc86ac24c4ca4df217c/session/1.1.0/Suncat-Session-Kit.zip) · [Guide](https://github.com/szaneer/Suncat/blob/6c77a7ab8629276d44c3561c2bbe7ad2f26ee3b4/suncat/session/README.md) · [Walkthrough](https://raw.githubusercontent.com/szaneer/Suncat/6c77a7ab8629276d44c3561c2bbe7ad2f26ee3b4/suncat/screens/virtual-display.mp4) · [Source](https://github.com/szaneer/Suncat/tree/0c0bc4418fc6a7df25c572db186323131667f308/suncat/session) · [Signature and checksums](session/1.1.0)
 
-The kit contains the original 0.2.2 launcher and a separate tool for checking a virtual display, transferring your own active Remote Desktop session and testing motion and controller input. The project signature covers the ZIP. Neither Windows program has an Authenticode publisher signature. Driver installation is separate. Keep Windows security enabled.
+The kit contains the original 0.2.2 launcher and an optional tool for virtual displays, motion and controller testing. Session 1.1.0 can extend the desktop onto a supported virtual monitor while the virtual host runs and return it to standby on stop. Keep a physical main monitor for this option. If the virtual screen is your only display, leave it active. The project signature covers the ZIP. Neither Windows program has an Authenticode publisher signature. Driver installation is separate. Keep Windows security enabled.
 
-Read the recovery guide before moving a session. This disconnects Remote Desktop and may leave the PC unlocked and visible locally. The Windows handoff, driver setup and live stream still need verification on real hardware.
+Keep Windows App connected if it is your only way back in. Read the recovery guide before moving a session. This disconnects Remote Desktop and may leave the PC unlocked and visible locally. The Windows handoff, driver setup and live stream still need verification on real hardware.
 
 ## Suncat for Mac
 
