@@ -157,8 +157,8 @@ namespace Suncat {
         }
     }
 
-    /** @brief Inspect only active paths. Never call SetDisplayConfig or change the primary monitor here. */
-    internal static class Screens {
+    /** @brief Read active paths for diagnostics. Standby support lives separately in PanelLayout.cs. */
+    internal static partial class Screens {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [DllImport("user32.dll", ExactSpelling = true)]
         private static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);

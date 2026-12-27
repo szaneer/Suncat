@@ -94,6 +94,9 @@ namespace Suncat {
         internal bool LauncherOpen, Bundled, Remote; ///< Offer only actions available in this session.
         private const string WindowEvent = @"Local\Suncat-5269e60e-1794-4f4b-9d07-9fa466569e3b"; ///< Standard foreground signal.
         internal Output Panel; ///< Unambiguous active virtual display only.
+        internal PanelLayout Layout; ///< Available only on a verified, signed-in local desktop with a physical primary.
+        internal bool Standby { get { return Layout != null && !Layout.Extended; } } ///< Virtual hardware is ready but outside the desktop.
+        internal bool Borrowed; ///< This instance activated a previously inactive virtual screen.
         internal string ScreenText = "No display reported", ModeText = ""; ///< Do not expose raw hardware paths.
         internal string Ticket = ""; ///< Driver detection is separate from a passed input test.
 
@@ -173,6 +176,21 @@ namespace Suncat {
                 "ViGEmBus is present on disk. Check its device status." : "No active ViGEmBus device. Test existing input first.";
         }
 
+        /** @brief Show standby only when the second enumeration agrees with all active outputs. */
+        internal void IdentifyLayout(PanelLayout layout, List<Output> screens) {
+            Layout = null;
+            if (!Console || Remote || !Vdd || !Verified || Running || Borrowed ||
+                layout == null || screens == null || screens.Count != (layout.Extended ? 2 : 1) ||
+                screens.Any(s => s == null || s.Clone) || screens.Count(s => !s.Virtual) != 1 ||
+                !layout.MatchesPrimary(screens.Single(s => !s.Virtual))) return;
+            if (layout.Extended ? Panel == null || !layout.Matches(Panel) : Panel != null) return;
+            Layout = layout;
+            if (Standby) {
+                ScreenText = "Virtual screen on standby";
+                ModeText = "Your main display stays connected.";
+            }
+        }
+
         /** @brief Read Windows state only on demand. Never run a vendor setup as a side effect of discovery. */
         internal static SessionState Read(HostSession owner) {
             var result = new SessionState {
@@ -190,6 +208,9 @@ namespace Suncat {
             var screens = Screens.Active();
             if (panel != null && !panel.Stable(owner.LeaseRoute())) panel = new PanelRoute(PanelState.Unavailable);
             result.Describe(screens, Modes.Read, panel, owner != null && owner.Attached() ? owner.Selected : null);
+            result.Borrowed = owner != null && owner.Temporary;
+            if (result.Console && result.Verified && result.Vdd && !result.Running && panel == null && !result.Borrowed)
+                result.IdentifyLayout(Screens.Layout(), screens);
             return result;
         }
     }

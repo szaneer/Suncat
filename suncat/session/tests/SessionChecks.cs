@@ -173,6 +173,121 @@ namespace Suncat {
             Check(MotionWindow.Phase(0) == 0 && MotionWindow.Phase(1.5) == 1 && MotionWindow.Phase(3) == 0, "smooth motion");
         }
 
+        /** @brief Store one little-endian Windows field in fake CCD data. */
+        private static void Put(byte[] bytes, int position, uint value) {
+            BitConverter.GetBytes(value).CopyTo(bytes, position);
+        }
+
+        /** @brief Model an HDMI primary and a separate IDD target. Optionally alter one field or add a third path. */
+        private static PanelLayout Layout(bool active, Action<byte[], byte[]> change = null, bool extra = false) {
+            var paths = new byte[216];
+            var modes = new byte[256];
+            Put(paths, 0, 91); Put(paths, 8, 8); Put(paths, 12, 0);
+            Put(paths, 20, 91); Put(paths, 28, 3); Put(paths, 32, 1);
+            Put(paths, 36, 5); Put(paths, 40, 1); Put(paths, 44, 1);
+            Put(paths, 48, 60); Put(paths, 52, 1); Put(paths, 60, 1); Put(paths, 68, 1);
+            Put(modes, 0, 1); Put(modes, 4, 8); Put(modes, 8, 91);
+            Put(modes, 16, 3840); Put(modes, 20, 2160); Put(modes, 24, 4);
+            Put(modes, 64, 2); Put(modes, 68, 3); Put(modes, 72, 91);
+            Put(modes, 80, 594000000);
+            Put(paths, 72, 31); Put(paths, 80, 7); Put(paths, 84, active ? 2u : UInt32.MaxValue);
+            Put(paths, 92, 37); Put(paths, 100, 4); Put(paths, 104, active ? 3u : UInt32.MaxValue);
+            Put(paths, 108, 16); Put(paths, 112, 1); Put(paths, 116, 1);
+            Put(paths, 120, 120); Put(paths, 124, 1); Put(paths, 132, 1); Put(paths, 140, active ? 1u : 0u);
+            Put(modes, 128, 1); Put(modes, 132, 7); Put(modes, 136, 31);
+            Put(modes, 144, 1920); Put(modes, 148, 1080); Put(modes, 152, 4); Put(modes, 156, 3840);
+            Put(modes, 192, 2); Put(modes, 196, 4); Put(modes, 200, 37);
+            if (change != null) change(paths, modes);
+            return PanelLayout.Read(paths, extra ? 3u : 2u, modes, active ? 4u : 2u,
+                (adapter, id) => id == 3 ? "physical" : id == 4 ? "fixture" : id == 5 ? "second" : "",
+                path => path == "fixture" || path == "second");
+        }
+
+        /** @brief Return the same virtual or HDMI interface that the native test layout enumerates. */
+        private static Output TopologyMonitor(bool panel) {
+            Output output = Panel(panel ? Gdi : Other, panel);
+            output.Target = panel ? 4u : 3u;
+            output.Adapter = panel ? 37 : 91;
+            output.MonitorPath = panel ? "fixture" : "physical";
+            return output;
+        }
+
+        /** @brief Only attach one identified monitor. Reject missing data and keep the exact physical signal. */
+        private static void Topology() {
+            var off = Layout(false);
+            var on = Layout(true);
+            Check(off != null && !off.Extended && on != null && on.Extended && off.SamePair(on), "standby to extended");
+            Check(off.Matches(on.Panel) && !off.Matches(null) && !off.SamePair(null), "virtual identity");
+            var local = TopologyMonitor(false);
+            var vdd = TopologyMonitor(true);
+            var displays = new List<Output> { local };
+            var state = new SessionState { Console = true, Vdd = true, Verified = true };
+            state.IdentifyLayout(off, displays);
+            Check(state.Standby && state.ScreenText.Contains("standby"), "active and standby snapshots agree");
+            foreach (var bad in new List<Output>[] { null, new List<Output>(), new List<Output> { null }, new List<Output> { vdd },
+                new List<Output> { Panel(Other, false) }, new List<Output> { local, vdd }, new List<Output> { Panel(Other, false, true) } }) {
+                state.IdentifyLayout(off, bad);
+                Check(state.Layout == null, "mismatched primary");
+            }
+            foreach (Action<SessionState> change in new Action<SessionState>[] { x => x.Console = false, x => x.Remote = true,
+                x => x.Vdd = false, x => x.Verified = false, x => x.Running = true, x => x.Borrowed = true }) {
+                var other = new SessionState { Console = true, Vdd = true, Verified = true };
+                change(other);
+                other.IdentifyLayout(off, displays);
+                Check(other.Layout == null, "unavailable desktop");
+            }
+            displays.Add(vdd);
+            state.IdentifyLayout(on, displays);
+            Check(state.Layout == null, "missing virtual display");
+            state.Describe(displays, s => new Modes());
+            state.IdentifyLayout(on, displays);
+            Check(state.Layout == on && !state.Standby, "extended and verified");
+            local.Target++;
+            state.IdentifyLayout(on, displays);
+            Check(state.Layout == null, "replaced primary");
+            var panel = Layout(true).Panel;
+            panel.Clone = true;
+            Check(!off.Matches(panel), "cloned hardware");
+            byte[] both = off.Paths(true), single = on.Paths(false);
+            Check(both.Length == 144 && single.Length == 72 && single.SequenceEqual(both.Take(72)), "preserve primary");
+            Check(BitConverter.ToUInt32(both, 84) == UInt32.MaxValue && BitConverter.ToUInt32(both, 104) == UInt32.MaxValue &&
+                BitConverter.ToUInt32(both, 112) == 1 && BitConverter.ToUInt32(both, 116) == 128 &&
+                BitConverter.ToUInt32(both, 120) == 0 && BitConverter.ToUInt32(both, 124) == 0 &&
+                BitConverter.ToUInt32(both, 132) == 1 && BitConverter.ToUInt32(both, 140) == 1, "Windows selects extension timing");
+            both[0] = 0;
+            Check(off.Paths(true)[0] == 91, "caller cannot mutate layout");
+            foreach (int offset in new[] { 8, 20, 28, 32, 36, 48, 52, 60, 68, 100, 132 })
+                Check(Layout(false, (p, m) => Put(p, offset, 0)) == null, "invalid primary or missing monitor " + offset);
+            foreach (int offset in new[] { 12, 32, 84 })
+                Check(Layout(true, (p, m) => Put(p, offset, UInt32.MaxValue)) == null, "invalid active mode " + offset);
+            foreach (int offset in new[] { 0, 4, 8, 16, 20, 64, 68, 72, 128, 156 })
+                Check(Layout(true, (p, m) => Put(m, offset, 0)) == null, "invalid signal " + offset);
+            foreach (uint technology in new uint[] { 4, 5, 10, 11, 0x80000000 })
+                Check(Layout(true, (p, m) => Put(p, 36, technology)) != null, "wired primary");
+            foreach (uint technology in new uint[] { 15, 16, 17, UInt32.MaxValue })
+                Check(Layout(false, (p, m) => Put(p, 36, technology)) == null, "virtual recovery path");
+            Check(Layout(true, (p, m) => Put(m, 28, 512)) == null, "physical display not primary");
+            Check(Layout(false, (p, m) => Buffer.BlockCopy(p, 0, p, 72, 12)) == null, "same source");
+            Check(Layout(true, (p, m) => Buffer.BlockCopy(p, 0, p, 144, 72), true) == null, "extra physical output");
+            Check(Layout(true, (p, m) => Buffer.BlockCopy(p, 72, p, 144, 72), true) == null, "two active routes");
+            Check(Layout(false, (p, m) => {
+                Buffer.BlockCopy(p, 72, p, 144, 72);
+                Put(p, 172, 5);
+            }, true) == null, "multiple virtual monitors");
+            var alternative = Layout(false, (p, m) => {
+                Buffer.BlockCopy(p, 72, p, 144, 72);
+                Buffer.BlockCopy(p, 0, p, 72, 12);
+            }, true);
+            Check(alternative != null && alternative.Paths(true).SequenceEqual(off.Paths(true)), "skip shared route");
+            Check(!off.SamePair(Layout(false, (p, m) => Put(p, 48, 59))), "primary refresh changed");
+            Check(!off.SamePair(Layout(false, (p, m) => Put(m, 80, 123))), "primary timing changed");
+            Check(!off.SamePair(Layout(false, (p, m) => Put(p, 92, 38))), "target reused");
+            Check(Layout(false, (p, m) => Put(p, 100, 3)) == null, "same monitor interface");
+            Check(PanelLayout.Read(null, 0, null, 0, null, null) == null, "missing topology");
+            Check(PanelLayout.Read(new byte[144], 3, new byte[128], 2, (a, i) => "", p => true) == null, "path overrun");
+            Check(PanelLayout.Read(new byte[144], 2, new byte[128], 3, (a, i) => "", p => true) == null, "mode overrun");
+        }
+
         /** @brief A held input, packet repetition, a disconnect or two unrelated slots cannot pass the test. */
         private static void Controller() {
             var check = new InputCheck();
@@ -314,6 +429,92 @@ namespace Suncat {
         [DllImport("native_fixture.so", ExactSpelling = true)]
         private static extern int FixtureSelect(NativeScene scene);
 
+        /** @brief Simulate the standard USER32 calls. Never link these tests to a real Windows desktop. */
+        [DllImport("native_fixture.so", ExactSpelling = true)]
+        private static extern int FixtureLayout(int action);
+
+        /** @brief Verify the exact layout supplied to the native mock, including failure and race conditions. */
+        private static void LayoutInterop() {
+            if (Environment.OSVersion.Platform != PlatformID.Unix) throw new PlatformNotSupportedException();
+            foreach (int scenario in new int[] { 0, 4 }) {
+                FixtureLayout(scenario);
+                var standby = Screens.Layout();
+                int claims = 0;
+                Check(standby != null && !standby.Extended, "inactive monitor found");
+                standby.Change(true, () => true, () => ++claims);
+                Check(claims == 1 && FixtureLayout(-1) == 1 && FixtureLayout(-2) == 1 && FixtureLayout(-3) == 1, "single extension");
+                var active = Screens.Layout();
+                Check(active.Extended && standby.SamePair(active) && standby.Matches(Screens.OnlyVirtual(Screens.Active())),
+                    "match the attached virtual monitor");
+                Reject<InvalidOperationException>(() => standby.Change(true, () => true, () => ++claims), "do not claim an existing monitor");
+                Check(claims == 1 && FixtureLayout(-1) == 1 && FixtureLayout(-2) == 1, "no double apply");
+                standby.Change(false, () => true);
+                Check(FixtureLayout(-3) == 0 && !Screens.Layout().Extended, "return to standby");
+                standby.Change(false, () => true);
+                Check(FixtureLayout(-1) == 2 && FixtureLayout(-2) == 2, "no duplicate release");
+            }
+            foreach (int issue in new int[] { 1, 2, 3, 5 }) {
+                FixtureLayout(issue);
+                var standby = Screens.Layout();
+                int claims = 0;
+                Reject<InvalidOperationException>(() => standby.Change(true, () => true, () => ++claims), "reject layout fault " + issue);
+                Check(FixtureLayout(-1) == 1 && FixtureLayout(-2) == (issue == 3 ? 1 : 0), "refuse stale or unvalidated write");
+                Check(FixtureLayout(-3) == 0 && claims == 0, "no takeover after failure");
+            }
+            FixtureLayout(0);
+            var layout = Screens.Layout();
+            Reject<InvalidOperationException>(() => layout.Change(true, () => false), "desktop unavailable");
+            Check(FixtureLayout(-1) == 0 && FixtureLayout(-2) == 0, "no validation while locked");
+            int checks = 0;
+            Reject<InvalidOperationException>(() => layout.Change(true, () => ++checks < 2), "desktop locked during validation");
+            Check(FixtureLayout(-1) == 1 && FixtureLayout(-2) == 0 && FixtureLayout(-3) == 0, "no apply while locked");
+            FixtureLayout(0);
+            checks = 0;
+            bool owned = false;
+            Reject<InvalidOperationException>(() => layout.Change(true, () => ++checks < 3, () => owned = true), "interrupted after apply");
+            Check(owned && FixtureLayout(-3) == 1, "mark accepted extension for cleanup");
+            layout.Change(false, () => true);
+            Check(FixtureLayout(-3) == 0, "cleanup after throw");
+            FixtureLayout(0);
+            var otherSource = Layout(false, (p, m) => Put(p, 80, 11));
+            Reject<InvalidOperationException>(() => otherSource.Change(true, () => true), "stale source before validation");
+            Check(FixtureLayout(-1) == 0 && FixtureLayout(-2) == 0, "no stale validation");
+            bool available = true;
+            var lease = new TemporaryPanel(() => available);
+            lease.Return(true);
+            Reject<InvalidOperationException>(() => lease.Connect(null), "no standby snapshot");
+            Reject<InvalidOperationException>(() => lease.Connect(Layout(true)), "do not borrow an existing display");
+            Check(!lease.Held && !lease.Matches(TopologyMonitor(true)), "no screen before activation");
+            lease.Connect(layout);
+            Check(lease.Held && lease.Matches(TopologyMonitor(true)) && !lease.Matches(TopologyMonitor(false)), "verified panel only");
+            Reject<InvalidOperationException>(() => lease.Connect(layout), "lease already held");
+            Reject<InvalidOperationException>(() => lease.Return(true), "release during host restart");
+            Check(lease.Held && FixtureLayout(-2) == 1, "keep active screen");
+            lease.Return(false);
+            lease.Return(false);
+            Check(!lease.Held && FixtureLayout(-2) == 2 && FixtureLayout(-3) == 0, "release once");
+            lease.Connect(layout);
+            available = false;
+            Reject<InvalidOperationException>(() => lease.Return(false), "no changes from locked desktop");
+            available = true;
+            lease.Return(false);
+            Check(!lease.Held && FixtureLayout(-2) == 3 && FixtureLayout(-3) == 1, "no delayed release from stale claim");
+            FixtureLayout(0);
+            checks = 0;
+            lease = new TemporaryPanel(() => available || ++checks < 3);
+            available = false;
+            Reject<InvalidOperationException>(() => lease.Connect(layout), "post-application interruption");
+            Check(lease.Held && FixtureLayout(-3) == 1, "retain interrupted claim");
+            available = true;
+            lease.Return(false);
+            Check(!lease.Held && FixtureLayout(-3) == 0, "release on startup failure");
+            FixtureLayout(6);
+            Check(Screens.Layout() == null, "access denied");
+            Reject<InvalidOperationException>(() => layout.Change(true, () => true), "lost access");
+            Check(FixtureLayout(-1) == 0 && FixtureLayout(-2) == 0, "no apply without query");
+            FixtureLayout(0);
+        }
+
         /** @brief Bind the read-only methods without changing the production API or calling any transfer code. */
         private static T DesktopReader<T>(string name) where T : class {
             MethodInfo method = typeof(DesktopSwitch).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static);
@@ -391,6 +592,7 @@ namespace Suncat {
             for (int index = 0; index < 4; index++)
                 Check(input.Poll(out connected) == (index == 3) && connected, "native XInput");
             DesktopInterop();
+            LayoutInterop();
             Console.WriteLine("Verified x64 marshaling with synthetic Windows native data.");
         }
 
@@ -450,14 +652,47 @@ namespace Suncat {
                 state.Console = true; state.Sudo = false; state.Vdd = true; state.Bus = true;
                 form.Present(state, false);
                 Check(!Find(form, "Start").Enabled, "no active virtual output");
+                var primary = new List<Output> { TopologyMonitor(false) };
+                state.Describe(primary, s => new Modes());
+                state.IdentifyLayout(Layout(false), primary);
+                form.Present(state, false);
+                Check(Find(form, "Start with temporary").Enabled && Find(form, "Extend now").Enabled, "standby actions");
+                Capture(form, "standby");
+                state.Sudo = true;
+                form.Present(state, false);
+                var choice = form.Controls.OfType<ComboBox>().Single();
+                choice.SelectedItem = "SudoVDA";
+                Check(Find(form, "Start on virtual").Enabled && !form.Controls.OfType<Button>().Any(b => b.Visible &&
+                    b.Text.StartsWith("Extend now", StringComparison.Ordinal)), "no standby for SudoVDA");
+                choice.SelectedItem = "Virtual Display Driver";
+                Check(Find(form, "Start with temporary").Enabled, "standby after selecting the driver");
+                state.Sudo = false;
+                state.Console = false; state.Remote = true;
+                form.Present(state, false);
+                Check(!form.Controls.OfType<Button>().Any(b => b.Visible && b.Text.StartsWith("Extend now", StringComparison.Ordinal)),
+                    "no extension from Remote Desktop");
+                state.Console = true; state.Remote = false;
+                state.Layout = null;
                 var rates = new Modes { Full120 = true, Qhd120 = true, FourK60 = true, FourK120 = true };
-                state.Describe(new List<Output> { Panel(), Panel(Other, false) }, s => rates);
+                primary.Add(TopologyMonitor(true));
+                state.Describe(primary, s => rates);
                 form.Present(state, false);
                 var xbox = form.Controls.OfType<CheckBox>().Single();
                 Check(Find(form, "Start").Enabled && xbox.Enabled && !xbox.Checked, "explicit Xbox opt-in");
                 xbox.Checked = true;
                 Capture(form, "console");
+                state.IdentifyLayout(Layout(true), primary);
+                form.Present(state, false);
+                Check(Find(form, "Use on demand").Enabled && Find(form, "Start on virtual").Enabled, "offer standby");
+                Capture(form, "demand");
                 state.Running = true;
+                state.Borrowed = true;
+                form.Present(state, true);
+                Check(!form.Controls.OfType<Button>().Any(b => b.Visible && b.Text.StartsWith("Use on demand", StringComparison.Ordinal)),
+                    "no display control while playing");
+                Capture(form, "temporary");
+                state.Layout = null;
+                state.Borrowed = false;
                 form.Present(state, true);
                 Check(Find(form, "Stop").Enabled && Find(form, "Test").Enabled && !xbox.Enabled, "owns virtual host");
                 Check(Find(form, "Check motion").Enabled, "motion requires a verified panel");
@@ -481,6 +716,7 @@ namespace Suncat {
         public static void Main(string[] args) {
             Identity();
             Signals();
+            Topology();
             Desktop();
             Controller();
             Downloads();

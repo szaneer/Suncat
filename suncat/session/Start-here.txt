@@ -1,9 +1,13 @@
-Suncat Session 1.0.0   •   Windows 11 x64 preview
+Suncat Session 1.1.0   •   Windows 11 x64 preview
 
 This kit includes the original Suncat 0.2.2 launcher and an optional virtual
 display tool. Keep Windows security enabled. The kit has a separate project
 signature. Neither EXE has a Windows publisher signature. Check the published
 SHA-256 before opening either file.
+
+Keep Windows App connected if it is your only way back. You can update
+Suncat without moving your desktop. For driver and display changes, first
+arrange physical access or an independent way to reconnect.
 
 1. Finish any game. If Suncat 0.2.0 or 0.2.1 is already running, use Updates
    & repair → Check now → Update to 0.2.2. Wait for Update ready. Stop the
@@ -21,7 +25,15 @@ SHA-256 before opening either file.
    is a retired, optional driver. Review the publisher and any Windows
    approval requests yourself. Return to Session and refresh.
 
-4. Start on the PC's main desktop. The optional move from Remote Desktop
+4. On the PC's main desktop with Virtual Display Driver, keep one physical
+   monitor as the main screen. Move your work off the virtual screen. Choose
+   Use on demand and confirm to put that second screen on standby. Start
+   with temporary screen brings it back while this virtual host runs.
+   Extend now returns to an ordinary extended desktop. If there is no
+   physical monitor, keep one virtual screen active or use SudoVDA.
+   Start on virtual display works with these existing displays.
+
+   The optional move from Remote Desktop
    disconnects that session and can leave the gaming PC unlocked and
    visible locally. Only proceed when the PC is physically secure and you
    can sign in again. Never turn off the lock screen or enable auto-login.
@@ -35,9 +47,11 @@ SHA-256 before opening either file.
    listens for two separate A presses for up to 25 seconds while focused.
 
 6. Quit the game and end the Moonlight session. Choose Stop virtual host in
-   Session. A temporary SudoVDA panel is released. A separate Virtual Display
-   Driver remains installed. Do not unplug displays while streaming. Sunshine
-   can switch to another screen if the selected display disappears.
+   Session. A temporary SudoVDA panel is released. A screen Session extended
+   returns to standby if your original primary is still in place. The driver
+   stays installed. Check Windows Display settings after a crash or layout
+   change. Do not unplug displays while streaming. Sunshine can switch to
+   another screen if the selected display disappears.
 
 Recovery, publisher names, checksums and source
 https://github.com/szaneer/Suncat/tree/suncat/suncat/session

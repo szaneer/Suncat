@@ -111,7 +111,8 @@ namespace Suncat {
                 "This disconnects Remote Desktop and moves your current signed-in session to the PC. " +
                 "The PC may be unlocked and visible to anyone nearby, even with a virtual monitor.\r\n\r\n" +
                 "Continue only if the PC is physically secure, you have another way to sign in, and you want to start streaming. " +
-                "Windows may ask for approval. If the screen stays blank, reconnect with Windows App.\r\n\r\n" +
+                (sudo ? "" : "Suncat may temporarily extend the desktop onto a standby Virtual Display Driver screen. ") +
+                "If Windows App is your only recovery option, choose No. Windows may ask for approval.\r\n\r\n" +
                 "Move this session and start the virtual host?",
                 "Return to the gaming PC?", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
                 MessageBoxDefaultButton.Button2) != DialogResult.Yes) return false;

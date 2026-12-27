@@ -65,10 +65,28 @@ namespace Suncat {
     /** @brief Use the same verified per-user host, display lease and private bootstrap as the launcher. */
     internal sealed partial class HostSession {
         internal Output Selected { get; private set; } ///< Verified virtual hardware for this specific native process.
-        internal bool HasLease { get { return display != null; } } ///< Preserve the display while a native restart settles.
+        private readonly TemporaryPanel temporary = new TemporaryPanel(CanChangeLayout); ///< Own only our temporary extension.
+        internal bool Temporary { get { return temporary.Held; } } ///< No ownership of a screen that was already active.
+        internal bool HasLease { get { return display != null || Temporary; } } ///< Preserve the display while a native restart settles.
 
         /** @brief A startup error after process launch must never orphan a running display lease. */
         internal bool Attached() { return host != null && !host.HasExited; }
+
+        /** @brief Check both the console and the host again before touching any display configuration. */
+        internal static bool CanChangeLayout() {
+            return Screens.OnConsole() && DeviceNode.Present(false) && !UpdateStore.HostBusy();
+        }
+
+        /** @brief Only release our inactive-at-start monitor after our host exits and the original primary returns. */
+        internal void ReturnScreen() {
+            temporary.Return(Attached());
+        }
+
+        /** @brief A host that is still running must keep its screen. */
+        internal void StopPanel() {
+            Stop();
+            ReturnScreen();
+        }
 
         /** @brief Return only the display actively leased by this companion. */
         internal PanelRoute LeaseRoute() {
@@ -117,8 +135,8 @@ namespace Suncat {
         }
 
         /** @brief Start a verified virtual output on an active console. Recheck it after the local probe exits. */
-        internal void StartPanel(bool sudo, bool xbox, Action<string> status, CancellationToken cancel) {
-            if (Attached() || display != null) throw new InvalidOperationException("Stop the previous virtual host first.");
+        internal void StartPanel(bool sudo, bool xbox, PanelLayout standby, bool moved, Action<string> status, CancellationToken cancel) {
+            if (Attached() || HasLease) throw new InvalidOperationException("Stop the previous virtual host first.");
             if (host != null) { host.Dispose(); host = null; }
             Selected = null;
             if (!Screens.OnConsole()) throw new InvalidOperationException("Sign in on the PC’s main desktop first. Remote Desktop has its own display.");
@@ -140,8 +158,16 @@ namespace Suncat {
                         return Probe(true, true, status, cancel);
                     }, cancel);
                 } else {
+                    // A transfer can only inspect local screens after the console has stabilized.
+                    var layout = moved ? Screens.Layout() : standby;
+                    if (layout != null && !layout.Extended) {
+                        status("Extending the desktop onto the temporary screen…");
+                        temporary.Connect(layout);
+                        cancel.ThrowIfCancellationRequested();
+                    }
                     status("Matching the virtual screen to Sunshine…");
                     installed = Screens.OnlyVirtual(Screens.Active());
+                    if (Temporary && !temporary.Matches(installed)) throw new InvalidOperationException(PanelLayout.Changed);
                     id = FindInstalledPanel(installed, cancel);
                 }
                 status("Starting Suncat on the verified virtual screen…");
@@ -156,7 +182,10 @@ namespace Suncat {
                 Selected = installed;
                 WaitReady(host, false, CancellationToken.None);
             } catch {
-                if (host == null || host.HasExited) Release();
+                if (host == null || host.HasExited) {
+                    Release();
+                    ReturnScreen();
+                }
                 throw;
             }
         }

@@ -68,10 +68,21 @@ class SessionKit(unittest.TestCase):
             with self.assertRaises(ValueError):
                 kit.verify(self.archive, bad, self.public)
         with self.assertRaises(InvalidSignature):
-            kit.verify(self.archive, record.replace(b'1.0.0\n', b'1.0.1\n', 1), self.public)
+            kit.verify(self.archive, record.replace(kit.VERSION.encode() + b'\n', b'1.0.1\n', 1), self.public)
         with self.assertRaises(ValueError):
             other = self.body.replace(kit.DOMAIN.encode(), kit.release.PRODUCT.encode())
             kit.verify(self.archive, self.record(other), self.public)
+
+    def test_legacy(self):
+        """@brief The requested version comes from the verifier. Old downloads need an explicit selection."""
+        previous = self.record(kit.payload(self.archive, self.assets[kit.EXE], self.revision, '1.0.0'))
+        self.assertEqual(kit.verify(self.archive, previous, self.public, '1.0.0'), self.revision)
+        with self.assertRaises(ValueError):
+            kit.verify(self.archive, previous, self.public)
+        with self.assertRaises(ValueError):
+            kit.verify(self.archive, self.record(self.body), self.public, '1.0.0')
+        with self.assertRaises(ValueError):
+            kit.payload(self.archive, self.assets[kit.EXE], self.revision, 'unknown')
 
     def test_receipts(self):
         """@brief Packaging refuses stale or missing metadata receipts and oversized resources."""

@@ -150,19 +150,166 @@ int EnumDisplaySettingsExW(const char16_t *name, int index, uint8_t *mode, uint3
   return 1;
 }
 
-/** @brief Return bounded capacities for an active-only query. */
+/** @brief Fault cases on the simulated display API. */
+enum fault {
+  healthy,  ///< Validate and apply requests normally.
+  refuse_validation,  ///< No valid topology.
+  changed_timing,  ///< Primary monitor changed before apply.
+  refuse_apply,  ///< Windows rejects the actual request.
+  resize_once,  ///< Rebuild buffers after apparent hotplug.
+  switched_route,  ///< Candidate source changed after validation.
+  no_access,  ///< No local console.
+};
+
+static enum fault issue;  ///< Fault under test.
+static uint32_t extended;  ///< Only changed by the synthetic SetDisplayConfig.
+static uint32_t validated;  ///< A pending, validated topology.
+static uint32_t validation_calls;  ///< Count attempted validations.
+static uint32_t apply_calls;  ///< Count attempted writes.
+static int retry_all;  ///< Simulated hotplug.
+
+/** @brief Start a case or read one of the three counters used in tests. */
+int FixtureLayout(int command) {
+  switch (command) {
+    case -1:
+      return validation_calls;
+    case -2:
+      return apply_calls;
+    case -3:
+      return extended;
+    default:
+      if (command < 0 || command > no_access) {
+        return -1;
+      }
+      issue = (enum fault) command;
+      extended = 0;
+      validation_calls = 0;
+      apply_calls = 0;
+      validated = 0;
+      retry_all = command == resize_once;
+      return 0;
+  }
+}
+
+/** @brief A known HDMI primary at 4K60, retaining its pixel clock, plus an independent virtual route. */
+static void physical(uint8_t *path, uint8_t *mode) {
+  field(path, 0, 91);
+  field(path, 8, 8);
+  field(path, 20, 91);
+  field(path, 28, 3);
+  field(path, 32, 1);
+  field(path, 36, 5);
+  field(path, 40, 1);
+  field(path, 44, 1);
+  field(path, 48, 60);
+  field(path, 52, 1);
+  field(path, 60, 1);
+  field(path, 68, 1);
+  field(mode, 0, 1);
+  field(mode, 4, 8);
+  field(mode, 8, 91);
+  field(mode, 16, 3840);
+  field(mode, 20, 2160);
+  field(mode, 24, 4);
+  field(mode, 64, 2);
+  field(mode, 68, 3);
+  field(mode, 72, 91);
+  field(mode, 80, 594000000);
+}
+
+/** @brief Complete the virtual path as either a standby monitor or an active extension to the right. */
+static void additional(uint8_t *path, uint8_t *mode) {
+  field(path, 0, 31);
+  field(path, 8, 7);
+  field(path, 12, extended ? 2 : UINT32_MAX);
+  field(path, 20, 37);
+  field(path, 28, 4);
+  field(path, 32, extended ? 3 : UINT32_MAX);
+  field(path, 36, 16);
+  field(path, 60, 1);
+  if (!extended) {
+    return;
+  }
+  field(path, 40, 1);
+  field(path, 44, 1);
+  field(path, 48, 120);
+  field(path, 52, 1);
+  field(path, 68, 1);
+  field(mode, 0, 1);
+  field(mode, 4, 7);
+  field(mode, 8, 31);
+  field(mode, 16, 1920);
+  field(mode, 20, 1080);
+  field(mode, 24, 4);
+  field(mode, 28, 3840);
+  field(mode, 64, 2);
+  field(mode, 68, 4);
+  field(mode, 72, 37);
+}
+
+/** @brief Only validate or apply the exact expected nonpersistent change. Reject altered primary, saved layouts or missing validation. */
+int SetDisplayConfig(uint32_t paths, const uint8_t *path, uint32_t modes, const uint8_t *mode, uint32_t flags) {
+  if (flags == 0x60) {
+    ++validation_calls;
+  } else {
+    ++apply_calls;
+  }
+  if (paths != (extended ? 1u : 2u) || modes != 2) {
+    return 87;
+  }
+  uint8_t expected[144] = {0};
+  uint8_t timing[256] = {0};
+  physical(expected, timing);
+  if (paths == 2) {
+    additional(expected + 72, timing + 128);
+    field(expected, 112, 1);
+    field(expected, 116, 128);
+    field(expected, 140, 1);
+  }
+  if (memcmp(expected, path, 72 * paths) || memcmp(timing, mode, 128)) {
+    return 87;
+  }
+  if (flags == 0x60 && issue != refuse_validation) {
+    validated = paths;
+    return 0;
+  }
+  if (flags == 0xa0 && validated == paths && issue != refuse_apply) {
+    extended = paths == 2;
+    validated = 0;
+    return 0;
+  }
+  return 5;
+}
+
+/** @brief Return bounded capacities for an active-only or all-paths query. */
 int GetDisplayConfigBufferSizes(uint32_t flags, uint32_t *paths, uint32_t *modes) {
-  if (current == detached) {
+  if (current == detached || (flags == 1 && issue == no_access)) {
     return 5;  // ERROR_ACCESS_DENIED
   }
   *paths = 2;
-  *modes = 3;
-  return flags == 2 ? 0 : 87;
+  *modes = flags == 1 ? 4 : 3;
+  return flags == 1 || flags == 2 ? 0 : 87;
 }
 
 /** @brief Retry once on an apparent hotplug, then report a single virtual monitor. */
 int QueryDisplayConfig(uint32_t flags, uint32_t *paths, uint8_t *path, uint32_t *modes, uint8_t *mode, void *topology) {
   static int retry = 1;
+  if (flags == 1 && *paths == 2 && *modes == 4 && !topology) {
+    if (retry_all) {
+      retry_all = 0;
+      return 122;
+    }
+    physical(path, mode);
+    additional(path + 72, mode + 128);
+    if (issue == changed_timing && validated) {
+      field(path, 48, 59);
+    }
+    if (issue == switched_route && validated) {
+      field(path, 80, 16);
+    }
+    *modes = extended ? 4 : 2;
+    return 0;
+  }
   if (flags != 2 || *paths != 2 || *modes != 3 || topology) {
     return 87;
   }
@@ -198,6 +345,10 @@ int QueryDisplayConfig(uint32_t flags, uint32_t *paths, uint8_t *path, uint32_t 
 int DisplayConfigGetDeviceInfo(uint32_t *request) {
   if (request[0] == 1 && request[1] == 84 && request[2] == 31 && request[4] == 7) {
     memcpy(request + 5, u"\\\\.\\DISPLAY7", sizeof(u"\\\\.\\DISPLAY7"));
+    return 0;
+  }
+  if (request[0] == 2 && request[1] == 420 && request[2] == 91 && request[4] == 3) {
+    memcpy(request + 41, u"physical", sizeof(u"physical"));
     return 0;
   }
   if (request[2] != 37 || request[4] != 4) {

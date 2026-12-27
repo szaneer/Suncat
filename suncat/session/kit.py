@@ -19,7 +19,8 @@ sys.path.insert(0, str(HERE.parent))
 import release  # noqa: E402
 
 DOMAIN = 'suncat-session-kit-x64-v1'
-VERSION = '1.0.0'
+VERSION = '1.1.0'
+SUPPORTED = ('1.0.0', VERSION)
 LAUNCHER = '0f9d0153918f297fb20c7f4fbe61a5af13c9ab74d550d5b52630d9f54553f27a'
 EXE = 'Suncat-Session.exe'
 ZIP = 'Suncat-Session-Kit.zip'
@@ -79,14 +80,14 @@ def bundle(assets):
     return raw
 
 
-def payload(archive, helper, revision):
+def payload(archive, helper, revision, version=VERSION):
     """@brief Domain separation prevents a kit from being authorized as a Windows launcher."""
-    if not re.fullmatch('[0-9a-f]{40}', revision) or not 0 < len(archive) <= LIMIT:
+    if version not in SUPPORTED or not re.fullmatch('[0-9a-f]{40}', revision) or not 0 < len(archive) <= LIMIT:
         raise ValueError('Invalid release identity.')
-    return f'{DOMAIN}\n{VERSION}\n{len(archive)}\n{fingerprint(archive)}\n{fingerprint(helper)}\n{revision}\n'.encode('ascii')
+    return f'{DOMAIN}\n{version}\n{len(archive)}\n{fingerprint(archive)}\n{fingerprint(helper)}\n{revision}\n'.encode('ascii')
 
 
-def verify(archive, record, verifier):
+def verify(archive, record, verifier, version=VERSION):
     """@brief Check the signature before parsing any ZIP members. No extraction or execution."""
     if len(record) > 2048 or not 0 < len(archive) <= LIMIT:
         raise ValueError('Unbounded release.')
@@ -95,7 +96,7 @@ def verify(archive, record, verifier):
         raise ValueError('Malformed record.')
     body = b'\n'.join(parts[:6]) + b'\n'
     verifier.verify(b64decode(parts[6], validate=True), body, padding.PKCS1v15(), hashes.SHA256())
-    if (parts[0] != DOMAIN.encode('ascii') or parts[1] != VERSION.encode('ascii')
+    if (version not in SUPPORTED or parts[0] != DOMAIN.encode('ascii') or parts[1] != version.encode('ascii')
             or parts[2] != str(len(archive)).encode('ascii') or parts[3] != fingerprint(archive).encode('ascii')):
         raise ValueError('The archive or product changed.')
     with ZipFile(BytesIO(archive)) as contents:
@@ -104,7 +105,7 @@ def verify(archive, record, verifier):
         if contents.testzip() or fingerprint(contents.read('Suncat.exe')) != LAUNCHER:
             raise ValueError('Incorrect launcher.')
         revision = parts[5].decode('ascii')
-        if body != payload(archive, contents.read(EXE), revision):
+        if body != payload(archive, contents.read(EXE), revision, version):
             raise ValueError('The companion or source changed.')
     return revision
 
@@ -128,13 +129,14 @@ def main():
     sign.add_argument('--sha256', required=True)
     sign.add_argument('output', type=Path)
     check = sub.add_parser('verify')
+    check.add_argument('--version', choices=SUPPORTED, default=VERSION, help='Explicitly select an earlier kit for verification.')
     check.add_argument('kit', type=Path)
     check.add_argument('record', type=Path)
     opts = parser.parse_args()
     if opts.command == 'verify':
         verifier = rsa.RSAPublicNumbers(65537, int.from_bytes(public(), 'big')).public_key()
-        revision = verify(read(opts.kit), read(opts.record, 2048), verifier)
-        print('Verified Session', VERSION, 'and Suncat 0.2.2 from source revision', revision)
+        revision = verify(read(opts.kit), read(opts.record, 2048), verifier, opts.version)
+        print('Verified Session', opts.version, 'and Suncat 0.2.2 from source revision', revision)
         return
     assets = files()
     archive = bundle(assets)

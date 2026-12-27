@@ -18,8 +18,8 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyDescription("Local display and controller checks for Suncat 0.2.2")]
 [assembly: AssemblyCompany("Suncat contributors")]
 [assembly: AssemblyCopyright("Suncat contributors · GPL-3.0-only")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
@@ -57,7 +57,7 @@ namespace Suncat {
 
     /** @brief Report the display and input separately. All system-changing actions require a click. */
     internal sealed class SessionWindow : Surface {
-        private readonly Button refresh, start, display, driver, test, motion; ///< Explicit controls.
+        private readonly Button refresh, start, display, driver, test, motion, layout; ///< Explicit controls.
         private readonly Label providerName, host, signal, rates, panel, bus, detail, note, heading; ///< Local observations.
         private readonly ComboBox provider; ///< Only known display drivers.
         private readonly CheckBox xbox; ///< Explicit opt-in for one host process when ViGEmBus is present.
@@ -78,7 +78,7 @@ namespace Suncat {
         private int retries; ///< Allow a short restart gap without dropping a live lease.
 
         /** @brief Create standard keyboard-accessible Windows controls at logical 96 DPI. */
-        internal SessionWindow(bool preview) : base(608, 714, "Suncat Session") {
+        internal SessionWindow(bool preview) : base(608, 714, "Suncat Session 1.1.0") {
             fixture = preview;
             var logo = new PictureBox { Bounds = new Rectangle(27, 23, 43, 43), SizeMode = PictureBoxSizeMode.Zoom, Image = Artwork("mark.png") };
             Controls.Add(logo);
@@ -96,6 +96,8 @@ namespace Suncat {
             providerName = Title("", 31, 298, 304, 44, 15, Ink, true);
             Controls.Add(provider);
             display = Action("Display setup…", 342, 298, 236, (s, e) => Vendor(SetupFile.Display));
+            layout = Action("Use on demand…", 342, 298, 236, (s, e) => ChangeLayout());
+            layout.Visible = false;
             motion = Action("Check motion…", 342, 298, 236, (s, e) => Motion());
             motion.Visible = false;
             Rule(363);
@@ -114,6 +116,7 @@ namespace Suncat {
             Rule(568);
             note = Title("", 31, 580, 548, 51, 15, Muted, false);
             start = Action("Start on virtual display", 30, 643, 548, (s, e) => StartOrStop(), true);
+            provider.SelectedIndexChanged += delegate { if (state != null) EnableActions(); };
             input.Tick += TickInput;
             watch.Tick += TickHost;
             settle.Tick += delegate {
@@ -165,8 +168,20 @@ namespace Suncat {
             refresh.Enabled = available;
             test.Enabled = idle || buttons != null;
             bool free = idle && !owns && !state.Running;
+            bool vendor = (string)provider.SelectedItem == "Virtual Display Driver";
             bool canStart = free && state.Verified && (state.Console || state.Remote) &&
-                (state.Sudo || (state.Vdd && (!state.Console || state.Panel != null)));
+                (vendor ? state.Vdd && (!state.Console || state.Panel != null || state.Standby) : state.Sudo);
+            layout.Visible = vendor && !owns && state != null && state.Console && state.Layout != null &&
+                state.Verified && !state.Running;
+            layout.Enabled = free && layout.Visible;
+            if (layout.Visible) layout.Text = state.Standby ? "Extend now…" : "Use on demand…";
+            if (free && state.Layout != null && state.Sudo) {
+                panel.Text = !vendor ? "SudoVDA can create a separate screen for this host." :
+                    state.Standby ? "Start connects the virtual screen. Stop returns it to standby." :
+                    "Use on demand to connect this screen only while the virtual host runs.";
+            }
+            if (free && state.Console && state.Verified)
+                start.Text = vendor && state.Standby ? "Start with temporary screen" : "Start on virtual display";
             driver.Enabled = free && state.Verified && !state.Bus;
             xbox.Enabled = free && state.Bus && state.Verified;
             display.Enabled = free && state.Verified && !state.Sudo && !state.Vdd;
@@ -190,13 +205,15 @@ namespace Suncat {
             owns = started;
             host.Text = (state.Verified ? "Suncat 0.2.2 verified" : "Open Suncat 0.2.2") + "    ·    " +
                 (state.Running ? "Host running" : "Host idle") + "    ·    " + (state.Console ? "PC console" : state.Remote ? "Remote Desktop" : "Check sign-in");
-            heading.Text = state.Panel != null ? "Virtual display" : "Windows display";
+            heading.Text = state.Borrowed ? "Temporary display" : state.Panel != null || state.Standby ? "Virtual display" : "Windows display";
             signal.Text = state.ScreenText;
             signal.ForeColor = state.Console && (!owns || state.Panel != null) ? Mint : Warn;
             rates.Text = state.ModeText;
             panel.Text = !state.Console && !state.Remote ? "Unlock this PC and refresh. Windows may be switching desktops." :
-                !state.Console ? "Remote Desktop can limit capture or leave Windows without a usable display." :
+                !state.Console ? "Remote Desktop uses a separate display. Keep it connected if it’s your only way back in." :
                 owns ? "Enable Optimize game settings in Moonlight to match the resolution. Check rendered fps in client statistics." :
+                state.Standby ? "Start connects the virtual screen. Stop returns it to standby." :
+                state.Layout != null && !state.Sudo ? "Use on demand to connect this screen only while the virtual host runs." :
                 state.Sudo ? "SudoVDA can create a temporary screen. The stream requests its resolution, refresh rate and HDR mode." :
                 state.Panel != null ? "The virtual monitor has its own desktop. The stream requests the display mode when it connects." :
                 state.Vdd ? "Enable one virtual display in Virtual Driver Control and choose Extend in Windows. Then refresh." :
@@ -217,12 +234,14 @@ namespace Suncat {
             else if (!owns && !state.Console && !state.Remote) start.Text = "Waiting for desktop";
             string next = observing ? "The original process ended. For a restarted host, use Stop host in Suncat to release the panel." :
                 owns && (!state.Console || state.Panel == null) ? "The virtual screen could not be verified. Stop the host and check the PC before continuing." :
+                owns && state.Borrowed ? "Keep Session open. Stop the host here to return the screen to standby after playing." :
                 owns ? "Connect in Moonlight. Keep Session open to hold the virtual display. Refresh to see the active mode." :
                 !state.Verified && state.Bundled ? "Open the included launcher, then return and refresh. Leave the streaming host stopped for setup." :
                 !state.Verified ? "In Suncat, choose Check now and Update to 0.2.2. Reopen the launcher after stopping the host." :
                 state.Running ? "Finish playing and stop the host in Suncat before changing the display or installing drivers." :
                 !state.Sudo && !state.Vdd ? "Choose Display setup. After the vendor app installs its driver, return here and refresh." :
                 !state.Console ? "Moving disconnects Remote Desktop and can expose the signed-in PC locally. Review the warning before continuing." :
+                state.Standby ? "Moonlight can request a resolution, refresh rate and HDR. Extend now keeps the screen active after you stop." :
                 "Suncat starts on the verified panel. If you unplug a display, Sunshine can switch screens. Stop streaming first.";
             Message(next, owns && (!state.Console || state.Panel == null));
             if (owns && !fixture && follow && state.Panel != null && state.Console)
@@ -276,11 +295,45 @@ namespace Suncat {
             finally { work.Dispose(); work = null; EnableActions(); }
         }
 
+        /** @brief Opt in to standby from the physical primary, or undo it without starting a host. */
+        private async void ChangeLayout() {
+            if (fixture || work != null || state == null || !layout.Visible || !layout.Enabled ||
+                state.Layout == null || !state.Console || owns || state.Running) return;
+            var current = state.Layout;
+            bool connect = !current.Extended;
+            string message = connect ?
+                "Extend your desktop onto the virtual screen now? It will stay extended when Suncat stops." :
+                "Disconnect the virtual screen now? Windows may move open windows to your main display. " +
+                "Suncat will reconnect the virtual screen when you start a virtual host and release it on Stop.";
+            if (MessageBox.Show(this, message + "\r\n\r\nKeep your main display connected and a way back into this PC. " +
+                    "This change is for the current Windows session.", connect ? "Extend desktop now?" : "Use the screen on demand?",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            work = new CancellationTokenSource();
+            EnableActions();
+            Message(connect ? "Extending the desktop…" : "Putting the virtual screen on standby…", false);
+            try {
+                await Task.Run(() => {
+                    HostSession.CheckInstall(Package.Current(), false);
+                    current.Change(connect, () => !work.IsCancellationRequested && HostSession.CanChangeLayout());
+                });
+                Present(await Task.Run(() => SessionState.Read(session)), false);
+            } catch (Exception error) {
+                state = null;
+                Message(error is InvalidOperationException ? error.Message : PanelLayout.Manual, true);
+            } finally {
+                work.Dispose();
+                work = null;
+                EnableActions();
+            }
+        }
+
         /** @brief Only this UI can start a virtual session or stop its own host. */
         private async void StartOrStop() {
             if (work != null || transferring || observing || fixture || (state == null && !owns) || buttons != null) return;
             bool sudo = (string)provider.SelectedItem == "SudoVDA";
             bool useXbox = !owns && xbox.Enabled && xbox.Checked;
+            bool moving = !owns && !state.Console;
+            PanelLayout standby = !owns && !sudo && state.Standby ? state.Layout : null;
             if (!owns && (!state.Verified || state.Running)) {
                 try {
                     if (state.LauncherOpen && SessionState.Window(true)) return;
@@ -314,14 +367,14 @@ namespace Suncat {
             watch.Stop();
             try {
                 if (owns) {
-                    await Task.Run(() => session.Stop());
+                    await Task.Run(() => session.StopPanel());
                     owns = false;
                     xbox.Checked = false;
                     passed = false;
                     detail.ForeColor = Muted;
                     detail.Text = "During a stream, use the Deck’s gamepad layout.";
                 } else {
-                    await Task.Run(() => session.StartPanel(sudo, useXbox, Status, work.Token));
+                    await Task.Run(() => session.StartPanel(sudo, useXbox, standby, moving, Status, work.Token));
                     owns = true;
                     follow = true;
                     passed = false;
@@ -334,6 +387,7 @@ namespace Suncat {
               catch (Exception error) {
                   owns = session.Attached();
                   if (owns) start.Text = "Stop virtual host…";
+                  else state = null;
                   Message(error is InvalidOperationException || error is InvalidDataException ?
                       error.Message : "The display or host was unavailable. Check the console and Windows driver status.", true);
               } finally {
@@ -345,7 +399,7 @@ namespace Suncat {
         }
 
         /** @brief Handle an external stop from the launcher. Allow a brief Sunshine restart. */
-        private void TickHost(object sender, EventArgs args) {
+        private async void TickHost(object sender, EventArgs args) {
             if (work != null || buttons != null || measuring || !owns) return;
             if (session.Attached()) { retries = 0; return; }
             if (session.HasLease) {
@@ -368,6 +422,16 @@ namespace Suncat {
             detail.ForeColor = Muted;
             detail.Text = "During a stream, use the Deck’s gamepad layout.";
             session.Release();
+            if (session.Temporary) {
+                work = new CancellationTokenSource();
+                EnableActions();
+                try { await Task.Run(() => session.ReturnScreen()); }
+                catch (Exception) {
+                    state = null;
+                    Message("Host stopped. Check the virtual display in Windows before restarting.", true);
+                    return;
+                } finally { work.Dispose(); work = null; EnableActions(); }
+            }
             Inspect();
         }
 

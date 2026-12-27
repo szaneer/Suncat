@@ -4,7 +4,7 @@
 
 **On 0.2.0 or 0.2.1?** Open **Updates & repair** or the version button. Choose **Check now**, then **Update to 0.2.2**. Finish playing, stop the host, exit Suncat and reopen the same launcher. Verify **Suncat 0.2.2** in the title bar. If a previously opened browser tab works, leave it open until you have verified the built-in dashboard.
 
-**Remote Desktop, headless 120 Hz, HDR or gamepads** — The optional [Suncat Session preview](session/README.md) checks the Windows display, offers a reviewed handoff to the PC console, and includes motion and controller tests. The kit includes the original 0.2.2 launcher. A transfer can leave the gaming PC unlocked and visible locally. Read the recovery instructions before trying it.
+**Remote Desktop, headless 120 Hz, HDR or gamepads** — The optional [Suncat Session 1.1.0 preview](session/README.md) connects a compatible virtual monitor on demand, checks the current signal, offers a reviewed handoff to the PC console and includes motion and controller tests. The kit includes the original 0.2.2 launcher. A transfer can leave the gaming PC unlocked and visible locally. Read the recovery instructions before trying it.
 
 **Stuck on “You’re signed out”?** Version 0.2.2 keeps the built-in dashboard open while WebView2 prompts for your Suncat account. If you dismiss the prompt, choose **Sign in again**. The update also includes [source display and gamepad diagnostics](screens/source-display.png) without changing the Windows display or installing drivers. The screenshot uses sample data.
 
