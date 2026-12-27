@@ -7,6 +7,7 @@
   <a href="suncat/screens/onboarding.mp4">Watch setup</a> ·
   <a href="suncat/README.md#offline-setup-guide">Offline walkthrough</a> ·
   <a href="suncat/windows/Networking.md">Remote play</a> ·
+  <a href="suncat/session/README.md">Headless and controller setup</a> ·
   <a href="suncat/wake/Readme.txt">Wake</a> ·
   <a href="suncat/experiments/README.md">Latency Lab</a> ·
   <a href="suncat/README.md#build-from-source">Build from source</a>

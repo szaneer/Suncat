@@ -1,0 +1,46 @@
+Suncat Session 1.0.0   •   Windows 11 x64 preview
+
+This kit includes the original Suncat 0.2.2 launcher and an optional virtual
+display tool. Keep Windows security enabled. The kit has a separate project
+signature. Neither EXE has a Windows publisher signature. Check the published
+SHA-256 before opening either file.
+
+1. Finish any game. If Suncat 0.2.0 or 0.2.1 is already running, use Updates
+   & repair → Check now → Update to 0.2.2. Wait for Update ready. Stop the
+   host, exit the launcher and reopen that same launcher. Check the title.
+   Keep the current account, the Suncat folder and the paired clients.
+
+2. Extract the entire kit. Open Suncat-Session.exe normally. If no launcher
+   is running, choose Open Suncat 0.2.2. Complete normal setup if needed.
+   Leave the launcher open, stop streaming and choose Refresh in Session.
+
+3. Use the existing SudoVDA driver if available. If no driver is available,
+   review Display setup. In Virtual Driver Control, open Dashboard, install
+   the driver, enable one virtual display and use Extend. Keep a recovery
+   connection available. Skip Xbox setup if input already works. ViGEmBus
+   is a retired, optional driver. Review the publisher and any Windows
+   approval requests yourself. Return to Session and refresh.
+
+4. Start on the PC's main desktop. The optional move from Remote Desktop
+   disconnects that session and can leave the gaming PC unlocked and
+   visible locally. Only proceed when the PC is physically secure and you
+   can sign in again. Never turn off the lock screen or enable auto-login.
+   If video does not start, reconnect in Windows App. Keep Session open.
+
+5. On the client, choose the existing Suncat host and Desktop. Enable
+   Optimize game settings, HEVC hardware decoding and a gamepad layout.
+   Start at 1080p or 1440p at 120 fps in SDR on a 120 Hz TV. Test 4K60 HDR
+   separately with HDR enabled on the client, dock output and TV.
+   Use Check motion and compare Moonlight's rendered fps. Test controller
+   listens for two separate A presses for up to 25 seconds while focused.
+
+6. Quit the game and end the Moonlight session. Choose Stop virtual host in
+   Session. A temporary SudoVDA panel is released. A separate Virtual Display
+   Driver remains installed. Do not unplug displays while streaming. Sunshine
+   can switch to another screen if the selected display disappears.
+
+Recovery, publisher names, checksums and source
+https://github.com/szaneer/Suncat/tree/suncat/suncat/session
+
+Both Suncat programs are licensed under GPL-3.0-only. See LICENSE.txt and
+NOTICE.txt. Driver packages are obtained separately from the vendors.

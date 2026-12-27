@@ -12,7 +12,7 @@ using System.Threading;
 
 namespace Suncat {
     /** @brief Manage a first-run loopback probe, then a normal per-user host. */
-    internal sealed class HostSession : IDisposable {
+    internal sealed partial class HostSession : IDisposable {
         private readonly Package paths; ///< Per-user install.
         private DisplayLease display; ///< Optional, no driver changes.
         private Process host; ///< Normal streaming process. Never terminate on application disposal.

@@ -2,6 +2,10 @@
 
 Run commands from the repository root in a development checkout. Use separate, disposable test identities and displays. Never copy real PC settings, PINs, passwords, logs or controller data into a test. None of these commands should target an existing gaming host.
 
+## Optional Windows companion
+
+The [Suncat Session tests](../session/README.md#build-and-test) cover console eligibility, display identity, advertised and current modes, controller sampling, vendor download validation, x64 native argument layouts and kit verification. The separate installer and migration suites below still test the original 0.2.2 launcher. A live Windows console, driver and streaming test remains necessary.
+
 ## Changes in 0.2.2
 
 WebView2 reports an unsuccessful navigation during an HTTP Basic challenge, before it presents the credential dialog. See Microsoft's [WebErrorStatus](https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2weberrorstatus) and [BasicAuthenticationRequested](https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2.basicauthenticationrequested) documentation.

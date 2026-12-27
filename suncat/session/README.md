@@ -1,0 +1,100 @@
+# Suncat Session for Windows 11 x64
+
+[**Download the 1.0.0 kit**](https://raw.githubusercontent.com/szaneer/Suncat/suncat-releases/session/1.0.0/Suncat-Session-Kit.zip) · [Checksums](../SHA256SUMS) · [Kit signature](https://raw.githubusercontent.com/szaneer/Suncat/suncat-releases/session/1.0.0/kit-manifest.txt) · [Source and verification](#verify-the-kit)
+
+This preview pairs the original **Suncat 0.2.2** launcher with an optional **Suncat Session** window for virtual displays and controllers. It runs as a normal Windows user. Neither executable has a Windows publisher signature. Keep SmartScreen, Defender and Windows driver protections enabled. The kit uses a separate project signature and leaves the normal update channel alone.
+
+**Before going remote**, pair the client, verify ordinary streaming and keep an independent way to sign back into Windows. Moving off Remote Desktop can leave the PC unlocked and visible locally. A virtual monitor cannot guarantee privacy. If the selected display disappears during play, the current Sunshine engine can select another screen. Stop the stream before changing monitors.
+
+| Remote Desktop | Virtual display during a stream |
+| --- | --- |
+| ![Sample remote display and review action](../screens/session-handoff.png) | ![Example of an active virtual display and the test controls](../screens/session-stream.png) |
+
+These screenshots use synthetic Windows state. The release was tested with .NET Framework metadata, Mono, simulated native devices and the original vendor downloads. A live Windows handoff, driver installation, HDR capture, game input and sustained frame delivery still need confirmation on real hardware.
+
+## 1. Verify the launcher
+
+- **Already running 0.2.0 or 0.2.1** — Choose **Updates & repair → Check now → Update to 0.2.2**. Wait for **Update ready**. Finish playing, stop the host, exit the launcher and reopen that same launcher. Check for **Suncat 0.2.2**. [Update and rollback details](../windows/Updates.md).
+- **Using the kit directly** — Extract the ZIP. Open `Suncat-Session.exe`. Use **Show Suncat** to restore an existing launcher. When the host and launcher are closed, **Open Suncat 0.2.2** opens the included launcher after checking its exact SHA-256. An already staged newer release may take precedence. Session 1.0.0 requires the published 0.2.2 image.
+- **Check the dashboard** — In Suncat, open the built-in dashboard and sign in privately. Use **Sign in again** if needed. When using Remote Desktop, **Dashboard only** lets you check the account without requiring a capture display. Verify the expected devices and network choices. Keep known-good access available while testing.
+- **Prepare for a virtual host** — Stop streaming and any local-only dashboard from the launcher. End any Apollo stream. Leave Suncat open and choose **Refresh** in Session. It checks for the exact launcher in this Windows session and verifies the installed Sunshine host before starting. It reuses accounts, pairings and firewall choices. Make network changes in the launcher first.
+
+## 2. Choose a display and gamepad
+
+Use one display provider. The companion never installs a new root certificate, disables driver checks or changes the Windows login policy. Its setup buttons open the official, interactive programs after a review prompt. No third-party driver is included in the ZIP.
+
+| What Session shows | Next step |
+| --- | --- |
+| SudoVDA | Try the existing compatible 0.2 driver first. Session requests a temporary panel and holds its lease while running. |
+| Virtual Display Driver | In Virtual Driver Control, enable one virtual screen. In Windows Display settings, choose **Extend**. Avoid duplicate or cloned displays. |
+| No virtual driver detected | Review **Display setup**. In the vendor app, open **Dashboard → Download & install**. Review the driver approval separately. After setup, enable one screen, return to Session and refresh. |
+| Gamepad already works | Keep the existing driver. Use a gamepad layout for Moonlight in Steam. |
+| No ViGEmBus and no gamepad input | Review **Xbox setup** for the optional, retired ViGEmBus driver. If you use a licensed [Virtual HID driver](https://github.com/LizardByte/libvirtualhid/releases/latest), test it first. |
+| ViGEmBus running | Leave your saved settings in place or select **Enable Xbox 360 input** to explicitly enable paired clients’ gamepads and choose Xbox 360 emulation for this host process. |
+
+**Verify setup publishers.** Downloads use a fixed HTTPS origin, one allowed GitHub asset redirect, exact byte count and SHA-256, Windows Attachment Services and Windows Authenticode trust checks. The [pinned installer list](SetupFiles.cs) covers the installers below. Virtual Driver Control manages its own subsequent driver download, approvals and updates. Review those separately.
+
+| Optional installer | Windows publisher | SHA-256 |
+| --- | --- | --- |
+| [Virtual Driver Control 2.0.1 x64](https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/tag/26.12.3) | SignPath Foundation | `875b905fdc1b4b589f99bf96cdfa31cb3b813e7755738645326cee80e275f1cc` |
+| [ViGEmBus 1.22.0](https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0) | Nefarius Software Solutions e.U. | `89220a7865076b342892f98865f3499fb7c4cfd673159e89d352c360fd014c6a` |
+
+ViGEmBus is no longer maintained. Consider the risk of adding a retired kernel driver. Use an existing supported solution when available. A running bus by itself does not prove that gamepad input reaches a game. If Windows blocks an installation, retain those protections and use a supported alternative.
+
+## 3. Start on the gaming PC
+
+**At the console**, sign in locally, choose **Refresh** and then **Start on virtual display**. Stay signed in. A locked PC or a sign-in screen can prevent capture.
+
+**From Remote Desktop**, review **Move this session to the PC**. Continue only if the PC is physically secure, no other person is using it and you can reconnect independently. The confirmation defaults to **No**. Windows may ask you for elevation. The tool requests a transfer of its own active session to an empty console through the [Windows session command](https://learn.microsoft.com/windows-server/administration/windows-commands/tscon). It cannot select another user, supply a password or unlock the PC. The request can be refused by Windows or by local policy. Simply closing the RDP window can leave a disconnected session without a usable display.
+
+After the transfer, Session waits for a stable, active console. It matches the virtual screen against a fresh local Sunshine report and requests that screen as primary. A missing or ambiguous match stops startup. The display overrides apply to this host process. Session asks Sunshine to restore settings three seconds after disconnect. The original configuration files remain in place. It adds no service, login task, firewall rule or automatic startup.
+
+Start the existing paired **Suncat → Desktop** connection in Moonlight. If video does not appear after startup, reconnect with Windows App, check Session, then stop the host if necessary. Reconnecting Remote Desktop can take over the display again. A code 503 after the app list loads can mean capture is unavailable. Check the active desktop, encoder and display before changing network rules or pairing again.
+
+## 4. Prove each part of the stream
+
+Enable hardware decoding and **Optimize game settings** in Moonlight. Sunshine needs that option to match the requested resolution automatically. For HDR, start with HEVC Main 10, an HDR-enabled external display, a compatible dock and the client's HDR option. The Steam Deck LCD's built-in panel is 60 Hz SDR.
+
+| Test | What to look for |
+| --- | --- |
+| 120 fps | Start at 1080p120 in SDR. Try 1440p120 after it is stable. Confirm a 119.88 or 120 Hz source and 120 Hz output. Run **Check motion**. Compare Moonlight’s incoming and rendered fps while the marker moves. Repeat with a moving game for at least a minute and check dropped frames. |
+| 4K60 HDR | Confirm 3840 × 2160 and 59.94 or 60 Hz, active Windows HDR, an HDR encoder report in Suncat Diagnostics and the display’s HDR indicator during the stream. A 10-bit SDR signal is possible. |
+| Combined modes | Test 120 Hz HDR only where the client and TV expose that combination. 4K120 needs independent validation of the whole display path, decoder and network. |
+| Controller | During a stream, open **Test controller** in Session. Leave it focused and press and release **A** twice on the Deck. Leave local controllers untouched. Verify a stick and buttons in the game or `joy.cpl`. |
+
+The motion test is an SDR animation. Its redraw count measures local drawing calls, which can differ from captured and presented frames. The rate list shows modes Windows advertises. Older Windows color APIs report **Advanced color** when they cannot distinguish HDR from wide color. The controller test reads only the A-button bit from four XInput slots for up to 25 seconds. It requires two presses on one slot, resets on disconnect and ends on focus loss. It cannot distinguish a physical Xbox controller from a virtual one. It writes no input log.
+
+## Stop or recover
+
+Quit the game, end the stream in Moonlight and choose **Stop virtual host** in Session. Closing the window while it holds the host minimizes it. Session stops only the process it launched. If Sunshine restarted itself, stop it from Suncat instead. If the original launcher still shows **Start Suncat** after Session started a host, exit that idle launcher and reopen it to detect the running host. Keep Session open throughout.
+
+A temporary SudoVDA panel is released on stop. A separately installed Virtual Display Driver remains installed and can be disabled in its vendor app. Keep a working local display or other recovery path when changing drivers. Restore the correct primary display, resolution and HDR in Windows if a driver or crash prevented restoration. Return to normal streaming with the original launcher when needed.
+
+## Verify the kit
+
+Check the [published SHA-256 values](../SHA256SUMS) with `Get-FileHash .\Suncat-Session-Kit.zip -Algorithm SHA256`. For signature verification, use a trusted source checkout and download [kit-manifest.txt](https://raw.githubusercontent.com/szaneer/Suncat/suncat-releases/session/1.0.0/kit-manifest.txt) separately. With Python 3.11+ and `cryptography`, run the following from the repository root.
+
+```sh
+python3 suncat/session/kit.py verify Suncat-Session-Kit.zip kit-manifest.txt
+```
+
+The signature covers the product `suncat-session-kit-x64-v1`, version, exact ZIP length, ZIP hash, companion hash and source revision. It uses the [existing project public key](../windows/update-key.txt) and a separate message format. The updater will reject a Session kit as a launcher. The signature does not establish Windows publisher trust.
+
+## Build and test
+
+Follow the [launcher's build guide](../README.md#build-from-source) first. Session builds against the same pinned .NET Framework 4.8 reference assemblies. Its production build excludes test fixtures and contains no service, network listener or external command interface.
+
+```sh
+python3 suncat/session/build.py --test
+python3 -m unittest discover -s suncat/session/tests -p 'test_*.py'
+```
+
+On an isolated Linux x86-64 test system with Mono, Xvfb and a C11 compiler, run the following. The optional package directory must contain the original `Suncat-0.2.2.exe` and both named vendor installers from [SetupFiles.cs](SetupFiles.cs). Only hashes and sizes are read. Omit `--packages` to skip this check.
+
+```sh
+python3 suncat/session/build.py --forms --packages /path/to/verified-files
+python3 suncat/session/tests/interop.py
+python3 suncat/session/kit.py build cmake-build-suncat/Suncat-Session-Kit.zip
+```
+
+The last step requires the exact metadata-checked launcher release. The isolated interop fixture tests native argument layouts, offsets, mode enumeration, monitor identity and controller sampling against synthetic data. It has no access to Windows drivers and cannot verify Windows session transfers. Test real driver installation, sign-in, capture, disconnect, recovery and game input on a Windows 11 test PC before depending on remote use.
