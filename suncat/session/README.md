@@ -23,9 +23,11 @@ These screenshots use synthetic Windows state. The release was tested with .NET 
 
 Use one display provider. The companion never installs a new root certificate, disables driver checks or changes the Windows login policy. Its setup buttons open the official, interactive programs after a review prompt. No third-party driver is included in the ZIP.
 
+**If Windows App is your only way back in**, keep that session connected. You can update the launcher, check the dashboard and test input over the current stream without moving the desktop. Wait for an independent recovery path before changing displays, installing drivers that could require a restart or transferring the session. Wake-on-LAN can power on a PC but cannot sign in or restore a lost desktop.
+
 | What Session shows | Next step |
 | --- | --- |
-| SudoVDA | Try the existing compatible 0.2 driver first. Session requests a temporary panel and holds its lease while running. |
+| SudoVDA | Try the existing compatible 0.2 driver first. Session requests a temporary panel and holds its lease while running. [SudoVDA recommends Windows 11 24H2 or later](https://github.com/SudoMaker/SudoVDA/blob/a4b09fa2aa731a964d0cb5d139cb1e6240e4da12/README.md#notice) for full HDR support. |
 | Virtual Display Driver | In Virtual Driver Control, enable one virtual screen. In Windows Display settings, choose **Extend**. Avoid duplicate or cloned displays. |
 | No virtual driver detected | Review **Display setup**. In the vendor app, open **Dashboard → Download & install**. Review the driver approval separately. After setup, enable one screen, return to Session and refresh. |
 | Gamepad already works | Keep the existing driver. Use a gamepad layout for Moonlight in Steam. |
@@ -40,6 +42,13 @@ Use one display provider. The companion never installs a new root certificate, d
 | [ViGEmBus 1.22.0](https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0) | Nefarius Software Solutions e.U. | `89220a7865076b342892f98865f3499fb7c4cfd673159e89d352c360fd014c6a` |
 
 ViGEmBus is no longer maintained. Consider the risk of adding a retired kernel driver. Use an existing supported solution when available. A running bus by itself does not prove that gamepad input reaches a game. If Windows blocks an installation, retain those protections and use a supported alternative.
+
+### Check a controller independently of the display
+
+1. Open Moonlight through Steam with a **Gamepad** layout. Connect to **Desktop** and open **Test controller** in Session. Press and release **A** twice without touching any controller on the host. If it works, confirm buttons and both sticks in a game before changing any drivers.
+2. If only keyboard input works, check the gamepad setting and the latest stream in Suncat Diagnostics. A driver package can remain after Windows has removed its device. A different vendor’s virtual gamepad service also cannot establish compatibility. The [pinned Windows host](https://github.com/SunshineStream/Sunshine/blob/63d35f702ee9e362e43263742981836ec0710384/src/platform/windows/input.cpp#L666-L680) uses LizardByte Virtual HID or ViGEmBus for client gamepads.
+3. If you already have a licensed Virtual HID installation, leave **Enable Xbox 360 input** unchecked. That switch selects ViGEmBus. [Virtual HID 2026.914.1218.10](https://github.com/LizardByte/libvirtualhid/releases/tag/v2026.914.1218.10) is the minimum supported version. This separate option requires a paid machine license. Session does not download it, purchase a license or activate it.
+4. For games with keyboard and mouse support, Steam Input’s **Keyboard (WASD) and Mouse** template can provide temporary controls. Use the gamepad layout again for native tests. A keyboard mapping does not provide analog movement or gamepad feedback.
 
 ## 3. Start on the gaming PC
 
